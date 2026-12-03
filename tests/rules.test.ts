@@ -152,7 +152,9 @@ test("Queens house number", () => assert.deepEqual(judgeAddress("2210 Steinway S
 test("East 72nd Street", () => assert.deepEqual(judgeAddress("200 East 72nd St", "10021", city), { found: "yes" }));
 import { OLD_GREETINGS } from "../lib/prompt";
 for (const e of ["Air, this is Casey.", "What's going on with your heating?", "Who am I speaking with today?"]) test(`echo: ${e}`, () => assert.equal(isEcho(e, [GREETING, ...OLD_GREETINGS]), true));
-for (const e of ["Hey Casey.", "My heating is out.", "this is Tucker"]) test(`not an echo: ${e}`, () => assert.equal(isEcho(e, [GREETING, ...OLD_GREETINGS]), false));
+for (const e of ["Hey Casey.", "My heating is out.", "this is Tucker", "Uh, Tucker, Amy.", "Maria Alvarez", "Hi, I smell gas"]) test(`not an echo: ${e}`, () => assert.equal(isEcho(e, [GREETING, ...OLD_GREETINGS]), false));
+for (const e of ["Summit.", "Casey.", "Summit Air", "speaking with today"]) test(`short echo: ${e}`, () => assert.equal(isEcho(e, [GREETING, ...OLD_GREETINGS]), true));
+test("Summit is never a caller's name", () => assert.equal(firstNameHeard("Summit."), null));
 test("holding a spot is a claim", () => assert.equal(claimsBooked("Great, I’ll hold that spot for you."), true));
 test("I'll have someone call is a promise", () => assert.equal(promisesCallback("I'll have someone from the office call you to discuss pricing."), true));
 test("says used before, address not on file: still said", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", facts: { says_member: true } }), /doesn't look like we have your address/));

@@ -26,9 +26,10 @@ export const promisesNote = (t: string) => /\bi(?:'ll| will) (?:note|make a note
 
 /** On speakerphone, Cartesia sometimes hears the agent's own greeting as the caller. */
 export const isEcho = (said: string, greetings: string | string[]) => {
-  const flat = (t: string) => plain(t).toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
-  const s = flat(said);
-  return s.split(" ").length >= 3 && [greetings].flat().some((g) => flat(g).includes(s));
+  const words = (t: string) => plain(t).toLowerCase().replace(/[^a-z' ]/g, " ").split(/\s+/).filter(Boolean);
+  const ours = new Set([greetings].flat().flatMap(words)), heard = words(said);
+  // Every word is one of the greeting's own words: "Summit.", "Air, this is Casey.", "speaking with today".
+  return heard.length >= 1 && heard.length <= 12 && heard.every((w) => ours.has(w));
 };
 
 /** The first name in the caller's answer to "who am I speaking with?". "Uh, Tucker, Amy." is Tucker. */
@@ -38,7 +39,7 @@ export function firstNameHeard(said: string): string | null {
   for (let i = 0; i < 6 && lead.test(t); i++) t = t.replace(lead, "");
   if (t.split(/\s+/).length > 5 || /\b(?:heat|heating|ac|air|furnace|boiler|schedule|appointment|checkup|problem|broken|leak|smell|gas|calling about|looking)\b/i.test(t)) return null;
   const name = t.match(/^([A-Z][a-z'-]{1,20})\b/)?.[1];
-  return name && !/^(?:My|The|I|No|There|We|Our|Just|Is|It|A|An|What|Who|Why|Can|Do|You|Not|Thanks|Thank)$/.test(name) ? name : null;
+  return name && !/^(?:My|The|I|No|There|We|Our|Just|Is|It|A|An|What|Who|Why|Can|Do|You|Not|Thanks|Thank|Summit|Air|Casey|Calling|Speaking|Today|Sorry|Hello|Please)$/.test(name) ? name : null;
 }
 
 /** The question the agent has now asked twice in a row, if it has. */

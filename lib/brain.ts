@@ -136,9 +136,9 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   if (said) log("heard", { text: said });
   // The agent's own greeting, heard back through a speakerphone. Don't answer it as if the caller said it.
   if (turn <= 2 && said && !danger && !call.state.danger && isEcho(said, [GREETING, ...OLD_GREETINGS])) {
-    ev.text("Go ahead, I'm listening."); ev.done?.();
+    ev.text("Sorry, go ahead."); ev.done?.();
     log("rule", { rule: "Ignored an echo", because: "The caller's line was the agent's own greeting" });
-    log("said", { text: "Go ahead, I'm listening.", scripted: true }, since());
+    log("said", { text: "Sorry, go ahead.", scripted: true }, since());
     await Promise.all([...logs, ...(input.pending ?? [])]);
     return;
   }
