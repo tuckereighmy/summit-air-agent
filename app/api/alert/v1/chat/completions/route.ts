@@ -1,6 +1,6 @@
 /** The brain for the emergency call to the on-call phone. Plain code, no AI. */
 import { timingSafeEqual } from "node:crypto";
-import { acceptAlert } from "@/lib/alerts";
+import { acceptAlert, declineAlert } from "@/lib/alerts";
 
 export async function POST(request: Request) {
   const want = process.env.BRAIN_TOKEN ?? "", got = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
@@ -12,8 +12,9 @@ export async function POST(request: Request) {
   const canEnd = (body.tools ?? []).some((t: any) => t.function?.name === "end_call");
 
   let text = "Say accept to take this emergency, or repeat to hear it again.", end = false;
-  if (/\b(don'?t|do not|not|can'?t|cannot|won'?t)\b[^.]{0,12}\baccept/i.test(said) || /\b(decline|reject)\b/i.test(said)) { text = "Okay, not accepted. It stays open on the dashboard."; end = true; }
-  else if (/\baccept(ed|ing)?\b/i.test(said) && vars.alert_id) { await acceptAlert(String(vars.alert_id)); text = "Accepted. It's marked as yours on the dashboard."; end = true; }
+  if (/\b(don'?t|do not|can'?t|cannot|won'?t)\b[^.]{0,12}\baccept/i.test(said) || /^\W*(decline|reject|no)\W*$/i.test(said)) { if (vars.alert_id) await declineAlert(String(vars.alert_id)); text = "Okay, not accepted. It stays open on the dashboard."; end = true; }
+  // Only a short, plain "accept". A voicemail saying "unable to accept your call" doesn't count.
+  else if (/^\W*(yes|yeah|okay|ok|sure)?\W*(i|i'll|i will)?\s*accept(ed|\s+it)?\W*$/i.test(said) && vars.alert_id) { await acceptAlert(String(vars.alert_id)); text = "Accepted. It's marked as yours on the dashboard."; end = true; }
   else if (/\b(repeat|again|what)\b/i.test(said)) text = `${vars.summary ?? "There is an emergency."} Say accept to take it.`;
 
   const chunk = (delta: object, finish: string | null = null) => `data: ${JSON.stringify({ id: "alert", object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: "alert", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;

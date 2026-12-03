@@ -4,18 +4,20 @@ import { sql } from "./db";
 
 export type CallState = {
   danger?: "gas" | "carbon_monoxide" | "fire" | null;
-  offered?: { id: string; label: string }[];
-  lookup?: { customerId: string | null; member: string; phone?: string | null } | null;
+  offered?: { id: string; label: string; borough: string; priority: boolean }[];
+  lookup?: { customerId: string | null; member: string; phone?: string | null; first?: string; last?: string; street?: string } | null;
+  lookupMisses?: number;
+  callback?: string | null;
   prepared?: { turn: number; readBack: string; visit: Record<string, any> } | null;
   visitId?: string | null;
 };
-export type CallRow = { id: string; facts: Record<string, any>; state: CallState; urgency: string | null; urgency_reason: string | null; caller_id: string | null };
+export type CallRow = { id: string; facts: Record<string, any>; state: CallState; urgency: string | null; urgency_reason: string | null; caller_id: string | null; ended_at: string | null };
 
 export async function openCall(id: string, o: { source: string; callerId: string | null; version: string }): Promise<CallRow> {
   const rows = await sql`insert into dashboard.calls (id, agent_id, source, caller_id, version)
     values (${id}, 'summit-phone', ${o.source}, ${o.callerId}, ${o.version})
     on conflict (id) do update set version = excluded.version, caller_id = coalesce(dashboard.calls.caller_id, excluded.caller_id)
-    returning id, facts, state, urgency, urgency_reason, caller_id`;
+    returning id, facts, state, urgency, urgency_reason, caller_id, ended_at`;
   return rows[0] as CallRow;
 }
 
@@ -43,4 +45,10 @@ export async function openAlert(callId: string, kind: "danger" | "priority", sum
     on conflict (call_id, kind) do update set summary = case when ${better} then excluded.summary else alerts.summary end
     returning id, status, (xmax = 0) as is_new`;
   return { id: rows[0].id, isNew: rows[0].is_new, waiting: rows[0].status === "new" };
+}
+
+/** We found out we don't serve this caller. Stand down any alert that hasn't rung. */
+export async function standDown(callId: string, outcome: string, reason: string) {
+  await sql`update dashboard.alerts set status = 'cancelled' where call_id = ${callId} and kind = 'priority' and status = 'new'`;
+  await sql`update dashboard.calls set outcome = ${outcome}, urgency = 'standard', urgency_reason = ${reason} where id = ${callId} and urgency is distinct from 'danger'`;
 }

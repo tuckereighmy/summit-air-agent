@@ -64,3 +64,8 @@ create table if not exists dashboard.alerts (
   attempts int not null default 0, cartesia_call_id text, accepted_at timestamptz,
   created_at timestamptz not null default now(),
   unique (call_id, kind)); -- one alert per emergency
+
+-- Added after review.
+alter table servicetitan.visits add column if not exists started text;
+alter table dashboard.alerts drop constraint if exists alerts_status_check;
+alter table dashboard.alerts add constraint alerts_status_check check (status in ('new','off','calling','accepted','declined','no_answer','failed','capped','cancelled'));

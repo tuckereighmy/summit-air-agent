@@ -31,8 +31,8 @@ export async function findByName(first: string, last: string, zip: string): Prom
     where lower(c.last_name) = lower(${last}) and c.zip = ${zip} and (lower(c.first_name) = lower(${first}) or ${first} = '')`).map(toMatch);
 }
 
-const streetKey = (t: string) => t.toLowerCase().replace(/\bavenue\b/g, "ave").replace(/\bstreet\b/g, "st").replace(/\bboulevard\b/g, "blvd").replace(/\broad\b/g, "rd").replace(/\bplace\b/g, "pl").replace(/\b(apt|apartment|unit)\b.*$/, "").replace(/(\d)(st|nd|rd|th)\b/g, "$1").replace(/[^a-z0-9]/g, "");
-const unitKey = (t?: string | null) => (t ?? "").toLowerCase().replace(/\b(apt|apartment|unit)\b/g, "").replace(/[^a-z0-9]/g, "");
+export const streetKey = (t: string) => t.toLowerCase().replace(/\bavenue\b/g, "ave").replace(/\bstreet\b/g, "st").replace(/\bboulevard\b/g, "blvd").replace(/\broad\b/g, "rd").replace(/\bplace\b/g, "pl").replace(/\b(apt|apartment|unit)\b.*$/, "").replace(/(\d)(st|nd|rd|th)\b/g, "$1").replace(/[^a-z0-9]/g, "");
+export const unitKey = (t?: string | null) => (t ?? "").toLowerCase().replace(/\b(apt|apartment|unit)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 /** ZIP is optional. Callers always check the name as well. */
 export async function findByAddress(street: string, unit: string | null, zip: string | null): Promise<CustomerMatch[]> {
@@ -79,7 +79,7 @@ export async function openSlots(opts: { borough: string; priority: boolean; afte
 
 export type VisitInput = {
   callId: string; slotId: string; customerId: string | null; name: string; phone: string; street: string; unit: string | null;
-  borough: string; zip: string; issueType: string; issue: string; systemType: string | null; accessNotes: string | null;
+  borough: string; zip: string; issueType: string; issue: string; systemType: string | null; accessNotes: string | null; started: string | null;
   occupants: string | null; memberStatus: MemberStatus; urgency: string;
 };
 
@@ -95,10 +95,13 @@ export async function bookVisit(v: VisitInput): Promise<{ ok: true; id: string; 
     const rows = await sql`with slot as (
         update servicetitan.time_slots set status = 'booked' where id = ${v.slotId} and status = 'open' returning id)
       insert into servicetitan.visits (id, call_id, slot_id, customer_id, name, phone, street, unit, borough, zip, property_type,
-        issue_type, issue, system_type, access_notes, occupants, member_status, urgency)
+        issue_type, issue, system_type, access_notes, occupants, member_status, urgency, started)
       select ${id}, ${v.callId}, slot.id, ${v.customerId}, ${v.name}, ${v.phone}, ${v.street}, ${v.unit}, ${v.borough}, ${v.zip}, 'residential',
-        ${v.issueType}, ${v.issue}, ${v.systemType}, ${v.accessNotes}, ${v.occupants}, ${v.memberStatus}, ${v.urgency} from slot returning id`;
-    return rows[0] ? { ok: true, id } : { ok: false, reason: "slot_taken" };
+        ${v.issueType}, ${v.issue}, ${v.systemType}, ${v.accessNotes}, ${v.occupants}, ${v.memberStatus}, ${v.urgency}, ${v.started} from slot returning id`;
+    if (rows[0]) return { ok: true, id };
+    // A second copy of the same request may have booked it a moment ago. That's a yes, not a conflict.
+    const mine = await sql`select id from servicetitan.visits where call_id = ${v.callId}`;
+    return mine[0] ? { ok: true, id: mine[0].id, repeat: true } : { ok: false, reason: "slot_taken" };
   } catch (error) {
     // Two copies of the same request at once: the other one won.
     const again = await sql`select id from servicetitan.visits where call_id = ${v.callId}`;

@@ -7,45 +7,69 @@
 
 export type Danger = "gas" | "carbon_monoxide" | "fire";
 
-const GAS = [
-  /\b(smell|smells|smelling|smelled|smelt|odor|whiff|reek|reeks|stink|stinks)\b[^.?!]{0,40}\b(gas|propane|rotten eggs?|sulfur|sulphur)\b/i,
-  /\b(gas|propane|rotten eggs?|rotten egg|sulfur|sulphur)\b[^.?!]{0,25}\b(smell|smells|smelling|odor|stink|stinks)\b/i,
-  /\bgas (is )?(leak|leaks|leaking|coming out|hissing)\b/i,
-  /\bleaking gas\b/i,
-  /\b(smells?|stinks?) (like|of)\b[^.?!]{0,15}\b(egg|eggs)\b/i,
+const SMELL = "(?:smell(?:s|ed|ing|y)?|odou?r|whiff|reek(?:s|ing)?|stink(?:s|ing|y)?|stench|scent)";
+// "gas furnace" or "gas bill" is equipment, not a danger. Plain "gas" is.
+const GASWORD = "(?:gassy|propane|natural gas|rotten eggs?|sulfur|sulphur|gas(?!\\s+(?:furnace|boiler|bill|company|heat|heater|heating|stove|range|unit|system|fireplace|station|water|dryer|log|logs)\\b))";
+const ALARMING = "(?:going off|went off|goes off|beep\\w*|chirp\\w*|ringing|sounding|blaring|screaming|alarming|leak\\w*|poison\\w*|high|levels?)";
+const re = (t: string) => new RegExp(t, "gi");
+
+const PATTERNS: [Danger, RegExp][] = [
+  ["gas", re(`\\b${SMELL}\\b[^.?!]{0,45}?\\b${GASWORD}\\b`)],
+  ["gas", re(`\\b${GASWORD}\\b[^.?!]{0,25}?\\b${SMELL}\\b`)],
+  ["gas", re(`\\b${SMELL}\\s+(?:like|of)\\b[^.?!]{0,15}?\\beggs?\\b`)],
+  ["gas", re("\\bgas (?:is |was |keeps )?(?:leak\\w*|coming out|hissing|escaping)\\b|\\bleaking gas\\b|\\bleak of gas\\b")],
+  ["gas", re("\\bgas (?:line|pipe|meter|valve)\\b[^.?!]{0,30}?\\b(?:leak\\w*|hissing|broke\\w*|burst|ruptured?|smell\\w*)\\b")],
+  ["carbon_monoxide", re(`\\bcarbon monoxide\\b[^.?!]{0,70}?\\b${ALARMING}\\b`)],
+  ["carbon_monoxide", re(`\\b(?:alarm|detector)\\b[^.?!]{0,25}?\\b${ALARMING}\\b[^.?!]{0,25}?\\bcarbon monoxide\\b`)],
+  ["fire", re("\\b(?:on fire|caught fire|catching fire|electrical fire)\\b")],
+  ["fire", re("\\b(?:there'?s|there is|there are|i see|we see|seeing|have|got|smell|smells like|smelling)\\s+(?:a |an |some |like |little |small |bit of )*(?:fire|smoke|flames)\\b(?! (?:alarm|detector|place|escape|extinguisher))")],
+  ["fire", re("\\bflames? (?:are |is )?(?:coming|shooting|outside|out of|everywhere|spreading)\\b")],
+  ["fire", re("\\bsparks? (?:are |is )?(?:coming|flying|shooting)\\b")],
+  ["fire", re("\\bsmoke (?:is |was )?(?:coming|pouring|filling|billowing|everywhere|in the|in my)\\b")],
+  ["fire", re("\\bsmoke (?:alarm|detector)\\b[^.?!]{0,25}?\\b(?:going off|went off|sounding|blaring)\\b")],
+  ["fire", re("\\b(?:furnace|unit|heater|boiler|ac|air conditioner|heat pump|thermostat|panel|outlet|wires?|motor|blower|it|it's)\\b[^.?!]{0,20}?\\b(?:smoking|sparking)\\b")],
+  ["fire", re(`\\b(?:burning|burnt|melting)\\s+(?:plastic|rubber|wires?|wiring|electrical|electric)\\b|\\b${SMELL}\\b[^.?!]{0,25}?\\b(?:electrical burning|burning electrical)\\b|\\belectrical burning\\b`)],
 ];
-const CO = [
-  /\b(carbon monoxide|co|c\.o\.)\b[^.?!]{0,30}\b(going off|went off|beeping|sounding|blaring|leak|leaking|poisoning)\b/i,
-  /\b(alarm|detector)\b[^.?!]{0,20}\b(going off|went off|beeping|sounding|blaring)\b[^.?!]{0,20}\b(carbon monoxide|co)\b/i,
-];
-const FIRE = [
-  /\b(on fire|caught fire|flames?|sparks?|sparking|smoke (is )?(coming|pouring)|smoking furnace|electrical fire)\b/i,
-  /\b(smell|smells|smelling)\b[^.?!]{0,20}\b(burning|smoke)\b/i,
-  /\b(furnace|unit|heater|boiler|ac|air conditioner)\b[^.?!]{0,20}\bsmoking\b/i,
-];
-const DENIAL =
-  /\b(no|not|don'?t|doesn'?t|didn'?t|isn'?t|never|without|any|haven'?t)\b[^.?!,;]{0,28}\b(smell|smells|smelling|odor|gas|leak|carbon monoxide|smoke|fire|flames?|sparks?|burning|alarm|detector)/i;
-const YES =
-  /^\s*(uh[, ]*|um[, ]*|well[, ]*|oh[, ]*)?(yes|yeah|yep|yup|ya|i do|i think so|a little|kind of|kinda|maybe|actually yes|sort of|it does|there is|i can)\b/i;
-const ASKED_GAS = /\b(smell|odor)\b[^.?!]{0,30}\b(gas|rotten eggs?)\b[^.]*\?/i;
-const ASKED_CO = /\bcarbon monoxide\b[^.]*\?/i;
+
+const NEG = "(?:no|not|never|nothing|nobody|none|without|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|can'?t|cannot|couldn'?t|haven'?t|hasn'?t|won'?t)";
+// Words allowed between the "no" and the danger: "don't really smell any gas".
+const SOFT = "(?:\\s+(?:any|a|an|the|really|even|see|seeing|smell|smelling|notice|noticing|hear|hearing|been|like|of|there|is|think|i|we|actually|currently))*";
+const DENIED_BEFORE = new RegExp(`\\b${NEG}${SOFT}\\s*$`, "i");
+const DENIED_INSIDE = new RegExp(`\\b${NEG}(?:\\s+(?:any|a|the|really|like|of|even|been|currently|even))*\\s+(?:${GASWORD}|${SMELL}|${ALARMING}|smoking|sparking|fire|smoke|flames)\\s*$`, "i");
+const BOUNDARY = /[.?!;,]|\b(?:and|but|so|because|though|although|however|then|plus|also)\b/gi;
+const OLD_NEWS = /\b(?:had|was|used to)\b[^.?!]*\b(?:last (?:year|month|winter|summer|spring|fall)|(?:years?|months?) ago|(?:was|got|been|already) (?:fixed|repaired|taken care of))\b/i;
+const ANY_NO = /\b(?:no|nope|nah|not|nothing|don'?t|doesn'?t|isn'?t|never)\b/i;
+const YES = /^\s*(?:uh[, ]*|um[, ]*|well[, ]*|oh[, ]*)*(?:yes|yeah|yep|yup|ya|i do|i think so|a little|a bit|kind of|kinda|maybe|sort of|it does|there is|i can|slightly|faintly)\b/i;
+const ASKED_GAS = new RegExp(`\\b${SMELL}\\b[^.?!]{0,40}\\b(?:gas|rotten eggs?)\\b[^.]*\\?|\\bgas\\b[^.?!]{0,20}\\bsmell\\b[^.]*\\?`, "i");
+const ASKED_CO = /\bcarbon monoxide\b[^.?!]*\b(?:going off|beeping|sounding|alarm)\b[^.]*\?/i;
+const ASKED_FIRE = /\b(?:smoke|flames?|sparks?|fire)\b[^.]*\?/i;
 
 /**
- * Reads what the caller just said, plus the agent's last question, so that a
- * bare "yeah, a little" after "do you smell gas?" still counts.
+ * Reads what the caller just said, plus the agent's last question, so a bare
+ * "yeah, a little" after "do you smell gas?" still counts. A "no" only cancels
+ * the danger it's attached to: "no heat and I smell gas" is still danger.
  */
 export function detectDanger(said: string, lastAgentLine = ""): Danger | null {
-  // Judge each clause alone: "no gas smell, but the unit is smoking".
-  const clauses = said.split(/[.?!;]|,?\s+\bbut\b\s+|,?\s+\bthough\b\s+/i);
-  for (const clause of clauses) {
-    if (!clause || DENIAL.test(clause)) continue;
-    if (GAS.some((r) => r.test(clause))) return "gas";
-    if (CO.some((r) => r.test(clause))) return "carbon_monoxide";
-    if (FIRE.some((r) => r.test(clause))) return "fire";
+  // Speech-to-text writes carbon monoxide many ways. Leave "co-op" alone.
+  const text = said.replace(/[’]/g, "'").replace(/\bc\.\s?o\.?(?=[\s,]|$)/gi, "carbon monoxide").replace(/\bc o\b(?=\s+(?:alarm|detector|monitor|sensor))/gi, "carbon monoxide").replace(/\bco2?\b(?![- ]?(?:op|ops|worker|workers|owner|tenant|pay|signer)\b)/gi, "carbon monoxide");
+  for (const sentence of text.split(/[.?!]+/)) {
+    if (OLD_NEWS.test(sentence)) continue;
+    for (const [kind, pattern] of PATTERNS) {
+      for (const m of sentence.matchAll(pattern)) {
+        const before = sentence.slice(0, m.index);
+        const cut = [...before.matchAll(BOUNDARY)].at(-1);
+        const nearby = cut ? before.slice(cut.index + cut[0].length) : before;
+        if (DENIED_BEFORE.test(nearby) || DENIED_INSIDE.test(m[0])) continue;
+        // A furnace's own flame or spark is how it lights.
+        if (kind === "fire" && /\b(?:pilot|burner|igniter|ignitor|flame sensor)\b/i.test(sentence) && !/\b(?:smoke|on fire|shooting|outside|spreading)\b/i.test(sentence)) continue;
+        return kind;
+      }
+    }
   }
-  if (YES.test(said)) {
+  if (YES.test(text) && !ANY_NO.test(text)) {
     if (ASKED_GAS.test(lastAgentLine)) return "gas";
     if (ASKED_CO.test(lastAgentLine)) return "carbon_monoxide";
+    if (ASKED_FIRE.test(lastAgentLine)) return "fire";
   }
   return null;
 }
@@ -92,14 +116,23 @@ export function rateUrgency(input: {
   danger?: Danger | null; issue?: IssueType | null; vulnerable?: boolean | null; now: Date;
 }): { urgency: Urgency; reason: string } {
   const { danger, issue, vulnerable, now } = input;
+  const who = "with an elderly, medically at-risk or very young person at home";
   if (danger) return { urgency: "danger", reason: `Caller described ${danger.replace("_", " ")}` };
-  if (issue === "no_heat" && vulnerable)
-    return { urgency: "priority", reason: "No heat with an elderly, medically at-risk or very young person at home" };
+  if (issue === "no_heat" && vulnerable) return { urgency: "priority", reason: `No heat ${who}` };
+  if (issue === "weak_heat" && vulnerable && isWinter(now)) return { urgency: "priority", reason: `Barely any heat in winter ${who}` };
   if (issue === "no_heat" && isWinter(now)) return { urgency: "priority", reason: "No heat in winter" };
-  if (issue === "no_ac" && vulnerable)
-    return { urgency: "priority", reason: "No AC with an elderly, medically at-risk or very young person at home" };
+  if (issue === "no_ac" && vulnerable) return { urgency: "priority", reason: `No AC ${who}` };
+  if (issue === "weak_ac" && vulnerable && isSummer(now)) return { urgency: "priority", reason: `Barely any AC in summer ${who}` };
   if (issue === "maintenance") return { urgency: "maintenance", reason: "Routine maintenance" };
-  return { urgency: "standard", reason: "Repair, nobody reported at risk" };
+  return { urgency: "standard", reason: "A repair that doesn't meet the priority rules" };
+}
+
+/** Did the caller clearly agree? "Yes, but change the time" is not a yes. */
+export function clearYes(said: string) {
+  const t = said.toLowerCase().replace(/[’]/g, "'");
+  const yes = /\b(yes|yeah|yep|yup|yea|correct|right|perfect|sure|okay|ok|absolutely|great|good|fine|works|exactly|mm-?hmm|uh-?huh|you got it|that's it|please do|sounds)\b/.test(t);
+  const no = /\b(no|nope|nah|not|wrong|wait|hold on|hang on|actually|but|change|instead|different|except|can we|could we|can you|could you|rather|isn't|don't|what|which|how)\b/.test(t.replace(/\bno (problem|worries)\b/g, "").replace(/\bwhy not\b/g, ""));
+  return yes && !no;
 }
 
 // ── Service area (assumption: Manhattan, Brooklyn, Queens) ──────────────

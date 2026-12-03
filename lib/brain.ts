@@ -11,7 +11,8 @@ import { gateway, generateText, isStepCount, jsonSchema, Output, streamText, too
 import { z } from "zod";
 import { fireAlert } from "./alerts";
 import { buildInstructions } from "./prompt";
-import { DANGER_SCRIPT, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, serviceArea, type Danger, unsayDigits } from "./rules";
+import { clearYes, DANGER_SCRIPT, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, serviceArea, type Danger, unsayDigits } from "./rules";
+import { sql } from "./db";
 import * as fsm from "./servicetitan";
 import * as store from "./store";
 
@@ -29,7 +30,7 @@ export type TurnInput = {
 export type TurnEvents = { text: (t: string) => void; toolCall: (name: string, args: unknown) => void; done?: () => void };
 
 export const VERSION = `${(process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7)}-${createHash("sha1")
-  .update(buildInstructions.toString() + buildInstructions({ now: new Date(0), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null, offered: [], prepared: null }))
+  .update(buildInstructions.toString() + buildInstructions({ now: new Date(0), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null, callback: null, offered: [], prepared: null }))
   .digest("hex").slice(0, 5)}`;
 
 const notesSchema = z.object({
@@ -44,10 +45,12 @@ const notesSchema = z.object({
   says_member: z.boolean().nullable(), renter: z.boolean().nullable(),
   system: z.string().nullable(), access: z.string().nullable(),
 });
-const NOTES_PROMPT = `You take notes for an HVAC dispatcher from a live phone call. Fill in only what the caller said or clearly confirmed. Use null for anything not said. Never guess. issue_type: no_heat and no_ac mean it isn't working at all; weak_heat and weak_ac mean it runs but poorly; maintenance is a routine tune-up with nothing broken. If the caller corrects themselves (said AC, meant heat), use the correction. An apartment or house is residential. A store, office, restaurant, or a landlord's whole building is commercial. Judge risk by meaning, not just exact words: "my mom's eighty two", "my wife has COPD", "we have a newborn" are all true.`;
+const NOTES_PROMPT = `You take notes for an HVAC dispatcher from a live phone call. Fill in only what the caller said or clearly confirmed. Use null for anything not said. Never guess. issue_type: no_heat and no_ac mean it isn't working at all; weak_heat and weak_ac mean it runs but poorly. Judge by the effect: a dead thermostat or a leak that leaves them without heat is no_heat; maintenance is a routine tune-up with nothing broken. If the caller corrects themselves (said AC, meant heat), use the correction. An apartment or house is residential. A store, office, restaurant, or a landlord's whole building is commercial. Judge risk by meaning, not just exact words: "my mom's eighty two", "my wife has COPD", "we have a newborn" are all true.`;
 
 /** Cartesia's silence prompts, not anything a caller said. */
 export const isQuietNote = (t: string) => /do not mention this instruction/i.test(t) || /^the (user|caller) has gone quiet/i.test(t.trim());
+
+const MAX_CALLER_TURNS = 60;
 
 export async function runTurn(input: TurnInput, ev: TurnEvents) {
   const t0 = performance.now();
@@ -81,25 +84,43 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     return;
   }
 
+  // A runaway call (a TV, a robocaller) gets a polite goodbye. Danger was already checked above.
+  if (turn > MAX_CALLER_TURNS) {
+    ev.text("I've reached the limit of what I can do on this call. Someone from our office will follow up. Goodbye.");
+    if (input.passThrough.some((p) => p.name === "end_call")) ev.toolCall("end_call", {});
+    ev.done?.(); return;
+  }
+
   const callerPhone = phoneDigits(input.callerId);
   const [call, callerIdMatch] = await Promise.all([
     store.openCall(callId, { source: input.source, callerId: input.callerId, version: VERSION }),
     fsm.findByPhone(callerPhone).catch(() => []),
   ]);
   // Find their account ourselves once we have a name and an address that agree. The model doesn't have to remember to.
-  if (!call.state.lookup?.customerId && !call.state.danger && call.facts.name && (call.facts.street || call.facts.zip)) {
-    const [first, ...rest] = String(call.facts.name).trim().toLowerCase().split(/\s+/); const last = rest.at(-1);
-    const same = (m: fsm.CustomerMatch) => m.firstName.toLowerCase() === first && (!last || m.lastName.toLowerCase() === last);
-    let found = call.facts.street ? (await fsm.findByAddress(call.facts.street, call.facts.unit ?? null, call.facts.zip ?? null).catch(() => [])).filter(same) : [];
-    if (!found.length && last && call.facts.zip) found = (await fsm.findByName(first, last, String(call.facts.zip).replace(/\D/g, "")).catch(() => [])).filter(same);
-    if (found.length === 1) {
-      call.state.lookup = { customerId: found[0].customerId, member: found[0].member, phone: found[0].phone };
+  if (!call.state.lookup?.customerId && !call.state.danger && call.facts.name && call.facts.street) {
+    const found = await matchAccount(String(call.facts.name), String(call.facts.street), call.facts.unit ?? null, call.facts.zip ?? null).catch(() => null);
+    if (found) {
+      call.state.lookup = asLookup(found);
       await store.patchState(callId, { lookup: call.state.lookup });
-      log("rule", { rule: "Account found", because: "Name and address both match a customer on file" });
+      log("rule", { rule: "Account found", because: "First name, last name, street, and ZIP or unit all match a customer on file" });
     }
   }
   const dbMs = since();
   if (said) log("heard", { text: said });
+  // The safety words were said, but the record didn't save (or the AI said them). Save it now.
+  if ((danger || alreadyWarned) && !call.state.danger) {
+    const kind = danger ?? (Object.keys(DANGER_SCRIPT) as Danger[]).find((k) => messages.some((m) => m.role === "assistant" && m.content.includes(DANGER_SCRIPT[k].slice(0, 60)))) ?? "gas";
+    await markDanger(callId, kind, said || "said earlier in the call", input).catch((e) => log("error", { where: "danger", message: String(e?.message ?? e).slice(0, 200) }));
+    call.state.danger = kind;
+  }
+  // They talked over the safety words, so they may not have heard them. Say them again, up to three times.
+  const started = call.state.danger ? messages.filter((m) => m.role === "assistant" && m.content.includes("Okay, stop for a second")).length : 0;
+  if (call.state.danger && !alreadyWarned && started < 3) {
+    ev.text(DANGER_SCRIPT[call.state.danger]); ev.done?.();
+    log("said", { text: DANGER_SCRIPT[call.state.danger], scripted: true }, since());
+    await Promise.all([...logs, ...(input.pending ?? [])]);
+    return;
+  }
   if (quiet) log("quiet", { note: "The caller went quiet" });
 
   // ── 3. Notes run beside the reply. ──
@@ -111,6 +132,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
     account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)) } : null,
     offered: call.state.offered ?? [],
+    callback: call.state.callback ?? null,
     prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
   });
   let full = "", firstMs = 0, escalated = false, finished = false;
@@ -124,6 +146,8 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     }, onReadBack: (line) => { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + line); out.flush(); finished = true; } });
     // Silence is never a yes: nothing can be looked up or booked on a quiet turn.
     if (quiet) for (const k of Object.keys(tools)) delete tools[k];
+    // One visit per call. Anything after that goes to a person, so nothing can sound changed when it isn't.
+    if (call.state.visitId) for (const k of ["find_times", "prepare_visit", "confirm_visit"]) delete tools[k];
     if (call.state.danger) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member", "report_danger"]) delete tools[k];
     for (const p of input.passThrough) tools[p.name] = tool({ description: p.description ?? p.name, inputSchema: jsonSchema(p.parameters ?? { type: "object", properties: {} }) });
 
@@ -132,7 +156,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       messages: messages.length ? messages.map((m) => (m.role === "user" && isQuietNote(m.content) ? { ...m, content: "(Silence on the line. In a few words, check they're still there. If they were answering a question, gently repeat it.)" } : m)) : [{ role: "user", content: "(The call just connected.)" }],
       stopWhen: [isStepCount(5), () => finished || escalated], abortSignal: signal,
     });
-    let pendingEnd: { name: string; args: unknown } | null = null;
+    let pendingEnd = null as { name: string; args: unknown } | null;
     for await (const part of result.stream) {
       if (part.type === "text-delta") say(part.text);
       // Never leave the caller in silence while a tool runs.
@@ -142,6 +166,36 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       else if (part.type === "error") throw part.error;
     }
     if (!escalated) out.flush();
+    // What the AI says has to be true. If it claims a booking that isn't saved, code corrects it before anything else happens.
+    const st = call.state;
+    if (!escalated && !finished && !st.visitId && !st.danger && CLAIMS_BOOKED.test(full) && !NOT_A_CLAIM.test(full)) {
+      log("error", { where: "guard", message: "The AI said it was booked, but nothing is saved. Code corrected it." });
+      pendingEnd = null;
+      if (st.prepared) { st.prepared = { ...st.prepared, turn }; await store.patchState(callId, { prepared: st.prepared }); say(` Sorry, hold on, that isn't saved yet. ${st.prepared.readBack}`); }
+      else say(" Sorry, hold on. That isn't booked yet. Let me finish getting your details.");
+      out.flush();
+    }
+    // After a booking, a request to change it has to reach a person, whatever the AI says about it.
+    if (!escalated && st.visitId && !st.callback && WANTS_CHANGE.test(said)) {
+      const number = phoneDigits(st.prepared?.visit.phone) ?? callerPhone;
+      if (number) {
+        await fsm.createCallback({ callId, reason: "change_booking", name: st.prepared?.visit.name ?? null, phone: number, summary: `Wants to change visit ${st.visitId}. They said: ${said.slice(0, 160)}` });
+        st.callback = "change_booking"; await store.patchState(callId, { callback: "change_booking" });
+        log("rule", { rule: "Callback created by code", because: "The caller asked to change a booked visit" });
+      }
+      if (CLAIMS_CHANGED.test(full)) { log("error", { where: "guard", message: "The AI said it changed the visit. It can't. Code corrected it." }); say(" Sorry, to be clear, I can't change it myself. Your original time still stands, and the office will call you about the change."); out.flush(); }
+    }
+    // If it promised a call back, make sure there is one.
+    if (!escalated && !st.visitId && !st.callback && !st.danger && PROMISES_CALLBACK.test(full) && !/\b(account|membership|technician)\b/i.test(full)) {
+      const [row] = await sql`select facts from dashboard.calls where id = ${callId}`;
+      const f = row?.facts ?? call.facts, number = phoneDigits(f.callback_phone) ?? phoneDigits(st.lookup?.phone) ?? callerPhone;
+      if (number && f.property_type !== "commercial") {
+        const reason = f.zip && serviceArea(String(f.zip)).status === "check" ? "check_area" : "other";
+        await fsm.createCallback({ callId, reason, name: f.name ?? null, phone: number, summary: `The agent promised a call back. ${f.issue ?? ""}`.trim() });
+        await store.patchState(callId, { callback: reason }); await store.setOutcome(callId, "callback");
+        log("rule", { rule: "Callback created by code", because: "The agent promised one" });
+      }
+    }
     if (pendingEnd && !escalated) { ev.toolCall(pendingEnd.name, pendingEnd.args); log("phone", { action: pendingEnd.name }); }
     if (!full.trim() && !pendingEnd) { say("Sorry, I missed that. Could you say it one more time? "); out.flush(); log("error", { where: "reply", message: "Model returned nothing" }); }
   } catch (e: any) {
@@ -158,7 +212,33 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   await Promise.all([...logs, ...(input.pending ?? [])]);
 }
 
+type Account = fsm.CustomerMatch;
+const asLookup = (m: Account) => ({ customerId: m.customerId, member: m.member, phone: m.phone, first: m.firstName, last: m.lastName, street: m.street });
+
+/** Enough to trust that a caller is this customer: full name, street, and the ZIP or unit. */
+async function matchAccount(name: string, street: string, unit: string | null, zip: string | null): Promise<Account | null> {
+  const parts = name.trim().toLowerCase().split(/\s+/);
+  if (parts.length < 2 || (!zip && !unit)) return null;
+  const found = (await fsm.findByAddress(street, unit, zip)).filter((m) => m.firstName.toLowerCase() === parts[0] && m.lastName.toLowerCase() === parts.at(-1)
+    && ((zip && m.zip === zip.replace(/\D/g, "")) || (unit && m.unit && fsm.unitKey(m.unit) === fsm.unitKey(unit))));
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Did the agent's last line really contain this exact visit? */
+function heardReadBack(lastAgent: string, v: { label: string; street: string; unit?: string | null; phone: string }) {
+  const flat = (t: string) => t.toLowerCase().replace(/\b12\s*am\b/g, "midnight").replace(/\b12\s*pm\b/g, "noon").replace(/[^a-z0-9]/g, "");
+  const heard = flat(unsayDigits(lastAgent));
+  const pieces = [v.street, v.label.slice(v.label.indexOf("between")), v.label.split(",")[1] ?? v.label, v.phone.slice(-4), ...(v.unit ? [v.unit] : [])];
+  return pieces.every((x) => heard.includes(flat(unsayDigits(x))));
+}
+
 const background = (input: TurnInput, p: Promise<unknown>) => void (input.pending ??= []).push(p.catch((e) => console.error("background", e?.message)));
+
+const CLAIMS_BOOKED = /\b(?:you're|you are|it's|it is|that's|that is|everything's|visit is|appointment is|you've got)\s+(?:now |all )?(?:all set|set|booked|scheduled|confirmed|on the schedule)\b|\bi(?:'ve| have) (?:booked|scheduled)\b/i;
+const NOT_A_CLAIM = /\b(?:not|isn't|aren't|once|before|until|if|when|can't|unable)\b[^.?!]{0,30}\b(?:booked|scheduled|confirmed|set)\b/i;
+const WANTS_CHANGE = /\b(change|reschedul\w*|move it|move that|cancel\w*|different (?:day|time)|instead|another (?:day|time)|(?:day|hour|week) (?:later|earlier)|later (?:day|time)|earlier (?:day|time))\b/i;
+const CLAIMS_CHANGED = /\bi(?:'ve| have|'ll| will) (?:now )?(?:moved?|chang\w+|reschedul\w+|switch\w*|cancel\w*)\b|\b(?:it's|that's|you're|visit is) (?:now )?(?:been )?(?:moved|changed|rescheduled|switched|cancell?ed)\b/i;
+const PROMISES_CALLBACK = /\b(?:the office|our office|someone|our team|a person|a manager|we)(?:'ll| will)\b[^.?!]{0,40}\b(?:call|reach out|follow up|get back|be in touch|contact|confirm)/i;
 
 const FILLER: Record<string, string[]> = {
   find_times: ["Let me check our times.", "Let me see what's open."],
@@ -186,7 +266,9 @@ async function markPriority(callId: string, reason: string, summary: string, opt
   if (await store.raiseUrgency(callId, "priority", reason)) log("rule", { rule: "Priority", because: reason });
   const alert = await store.openAlert(callId, "priority", summary, opts.better);
   if (alert.isNew) log("alert", { id: alert.id, summary });
-  if (alert.waiting && opts.hasAddress) background(input, fireAlert(alert.id, input.source));
+  const [row] = await sql`select ended_at from dashboard.calls where id = ${callId}`;
+  // If they already hung up, the end-of-call check has been and gone. Ring now.
+  if (alert.waiting && (opts.hasAddress || row?.ended_at)) background(input, fireAlert(alert.id, input.source));
 }
 
 async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, now: Date, log: (k: string, d: unknown, ms?: number) => void) {
@@ -196,21 +278,25 @@ async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, no
     model: gateway(NOTES_MODEL), instructions: NOTES_PROMPT, prompt: convo,
     output: Output.object({ schema: notesSchema }), maxOutputTokens: 500, maxRetries: 1,
   });
-  const facts = Object.fromEntries(Object.entries(output).filter(([, v]) => v !== null && v !== ""));
-  const { sql } = await import("./db");
+  // Short, single-line notes only. They end up in prompts and in the on-call message.
+  const facts = Object.fromEntries(Object.entries(output).filter(([, v]) => v !== null && v !== "").map(([k, v]) => [k, typeof v === "string" ? v.replace(/[\r\n]+/g, " ").slice(0, 120) : v]));
   await sql`update dashboard.calls set facts = facts || ${JSON.stringify(facts)}::jsonb, facts_turn = ${turn} where id = ${input.callId} and facts_turn <= ${turn}`;
   log("notes", facts, Math.round(performance.now() - t0));
-  if (call.state.danger || !output.issue_type || output.property_type === "commercial") return;
+  const [latest] = await sql`select state from dashboard.calls where id = ${input.callId}`;
+  if (call.state.danger || latest?.state?.danger) return;
+  // Found out we don't serve them: stand down, and don't ring anyone.
+  if (output.property_type === "commercial") return store.standDown(input.callId, "declined_commercial", "A business. Summit Air only serves homes.");
+  if (output.zip && serviceArea(output.zip).status === "out") return store.standDown(input.callId, "out_of_area", `ZIP ${output.zip} is outside the service area`);
+  if (!output.issue_type) return;
   // Don't rate it while it's unclear whether they mean the heat or the AC.
   if (seasonMismatch(output.issue_type, now) && turn < 2) return;
   const { urgency, reason } = rateUrgency({ issue: output.issue_type, vulnerable: output.someone_at_risk, now });
   if (urgency === "priority") {
     const who = output.who_is_at_risk ? ` (${output.who_is_at_risk})` : "";
     const where = output.street ? `${output.street}${output.unit ? `, unit ${output.unit}` : ""}${output.zip ? `, ZIP ${output.zip.split("").join(" ")}` : ""}` : "Address not given yet";
-    await markPriority(input.callId, reason + who, `${reason}${who}. ${where}.${output.name ? ` Caller is ${output.name}.` : ""}`, { hasAddress: !!output.street, better: true }, input, log);
+    await markPriority(input.callId, reason + who, `${reason}${who}. ${where}.${output.name ? ` Caller is ${output.name}.` : ""}`, { hasAddress: !!output.street && !!output.zip, better: true }, input, log);
     // The reason can get more serious after the first flag, so keep it current.
-    const { sql: q } = await import("./db");
-    await q`update dashboard.calls set urgency_reason = ${reason + who} where id = ${input.callId} and urgency = 'priority'`;
+    await sql`update dashboard.calls set urgency_reason = ${reason + who} where id = ${input.callId} and urgency = 'priority'`;
   } else await store.raiseUrgency(input.callId, urgency, reason);
 }
 
@@ -246,19 +332,19 @@ function makeTools(c: {
       description: "Finds a past customer or member. Use once you have their name. Include the address and ZIP if you have them, because it can match on either.",
       inputSchema: z.object({ first_name: z.string(), last_name: z.string().nullable(), zip: z.string().nullable(), street: z.string().nullable(), unit: z.string().nullable() }),
       execute: run("lookup_member", async (a: { first_name: string; last_name: string | null; zip: string | null; street: string | null; unit: string | null }) => {
+        if ((state.lookupMisses ?? 0) >= 3) return { found: false, note: "Too many tries. Say the office will confirm their account, and get a callback number." };
         const first = a.first_name.trim().toLowerCase(), last = a.last_name?.trim().toLowerCase();
-        // A record only counts if the name matches too. An address alone proves nothing.
-        const same = (m: fsm.CustomerMatch) => m.firstName.toLowerCase() === first && (!last || m.lastName.toLowerCase() === last);
-        let found = c.callerIdMatch.filter(same);
-        if (!found.length && a.street) found = (await fsm.findByAddress(a.street, a.unit, a.zip)).filter(same);
-        if (!found.length && last && a.zip) found = (await fsm.findByName(first, last, a.zip.replace(/\D/g, ""))).filter(same);
-        if (found.length === 1) {
-          const m = found[0];
-          await save({ lookup: { customerId: m.customerId, member: m.member, phone: m.phone } });
-          return { found: true, membership: m.member, number_on_file_ending: sayDigits(m.phone.slice(-4)), note: `${m.member === "expired" ? "Their membership has lapsed. Mention it gently. The office can renew it. " : ""}Offer to use the number on file. Don't read back anything else.` };
+        if (!last) return { found: false, note: "You can look them up. Ask for their full name and address first." };
+        // Calling from the number on file plus the right full name is enough. Otherwise they need the address too.
+        const byPhone = c.callerIdMatch.filter((m) => m.firstName.toLowerCase() === first && m.lastName.toLowerCase() === last);
+        const m = byPhone.length === 1 ? byPhone[0] : a.street ? await matchAccount(`${first} ${last}`, a.street, a.unit, a.zip) : null;
+        if (m) {
+          await save({ lookup: asLookup(m) });
+          return { found: true, number_on_file_ending: sayDigits(m.phone.slice(-4)), note: "Offer to use the number on file. Don't read back anything else, including their membership." };
         }
-        await save({ lookup: { customerId: null, member: "unverified", phone: null } });
-        return { found: false, note: last && (a.zip || a.street) ? "No match for that name. Don't say what we do or don't have. Book anyway, say the office will confirm their account, and get a callback number." : "Not enough to match yet. You can look them up, you just need a bit more: ask for their last name and address, then look again." };
+        const enough = !!a.street && (!!a.zip || !!a.unit);
+        if (enough) await save({ lookup: { customerId: null, member: "unverified", phone: null }, lookupMisses: (state.lookupMisses ?? 0) + 1 });
+        return { found: false, note: enough ? "No match. Don't say what we do or don't have. Book anyway, say the office will confirm their account, and get a callback number." : "You can look them up, you just need a bit more: ask for their street address and ZIP, then look again." };
       }),
     }),
 
@@ -276,14 +362,17 @@ function makeTools(c: {
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) return { error: "First ask if anyone there is elderly, very young, or has a medical condition." };
         const area = serviceArea(a.zip);
         if (area.status === "bad_zip") return { error: "That isn't a five-digit ZIP. Ask again." };
-        if (area.status === "out") return { in_area: false, note: "Outside Summit Air's area. Apologize, don't book. If it's urgent, suggest calling another local company now." };
+        if (area.status === "out") { await store.standDown(input.callId, "out_of_area", `ZIP ${a.zip} is outside the service area`); return { in_area: false, note: "Outside Summit Air's area. Apologize, don't book. If it's urgent, suggest calling another local company now." }; }
         if (area.status === "check") return { in_area: "unsure", note: "This ZIP is on a county line. Don't book. Use create_callback with reason 'check_area' and say the office will confirm quickly." };
-        const { urgency, reason } = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now });
-        if (urgency === "priority") await markPriority(input.callId, reason, `${reason}. ZIP ${a.zip}.`, { hasAddress: false, better: false }, input, log);
+        const rated = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now });
+        // A call that's already a priority stays one.
+        const urgency = call.urgency === "priority" ? "priority" : rated.urgency, reason = rated.reason;
+        if (rated.urgency === "priority") await markPriority(input.callId, reason, `${reason}. ZIP ${a.zip}.`, { hasAddress: false, better: false }, input, log);
         else await store.raiseUrgency(input.callId, urgency, reason);
         const after = a.not_before ? new Date(`${a.not_before}T05:00:00Z`) : undefined;
+        if (after && (Number.isNaN(after.getTime()) || after.getTime() < now.getTime() - 86_400_000)) return { error: "That date is in the past or isn't a real date. Check the list of dates and try again." };
         const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", after, part: a.part_of_day });
-        await save({ offered: slots.map(({ id, label }) => ({ id, label })) });
+        await save({ offered: slots.map(({ id, label }) => ({ id, label, borough: area.borough!, priority: urgency === "priority" })) });
         if (!slots.length) return { slots: [], note: "Nothing open for that. Try part_of_day 'any' or a later day first. If there's still nothing, use create_callback with reason 'no_times'." };
         return { priority: urgency === "priority", slots: slots.map(({ id, label }) => ({ slot_id: id, time: label })), note: "Offer one or two. These are only the first matches. If none work, ask when is better and search again with part_of_day or not_before." };
       }),
@@ -294,6 +383,7 @@ function makeTools(c: {
       inputSchema: z.object({
         slot_id: z.string(), name: z.string(), callback_phone: z.string().describe("Ten digits, or 'caller_id' if they said the number they're calling from is best, or 'on_file' if they chose the number on file"), street: z.string().describe("Number and street"),
         unit: z.string().nullable(), zip: z.string(), property_type: z.enum(["residential", "commercial", "not_asked"]),
+        started: z.string().describe("When the problem started, or 'n/a' for maintenance, or 'not asked'"),
         issue_type: z.enum(ISSUE_TYPES), issue: z.string().describe("What a technician should know, one line"),
         system_type: z.string().describe("Such as gas furnace, boiler, central AC, window unit, heat pump, or 'not sure'"),
         access_notes: z.string().describe("Buzzer, gate, pets, or 'none'"),
@@ -308,33 +398,34 @@ function makeTools(c: {
         if (a.property_type === "not_asked") missing.push("whether it's a home or a business");
         if (a.says_member === null && !state.lookup?.customerId) missing.push("whether they're a member");
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) missing.push("whether anyone is at risk");
+        // Whose account is this, really? Check again with the details being booked, so one person's account can't carry another's visit.
+        const acct = state.lookup;
+        const stillThem = acct?.customerId && acct.first && acct.last && acct.street && a.name.trim().toLowerCase().split(/\s+/)[0] === acct.first.toLowerCase() && a.name.trim().toLowerCase().endsWith(acct.last.toLowerCase()) && fsm.streetKey(a.street) === fsm.streetKey(acct.street);
+        if (!stillThem) {
+          const m = await matchAccount(a.name, a.street, a.unit, a.zip);
+          if (m) await save({ lookup: asLookup(m) });
+          else if (acct?.customerId) await save({ lookup: { customerId: null, member: "unverified", phone: null } });
+        }
+        if (a.callback_phone === "on_file" && !state.lookup?.phone) return { error: "There's no number on file for this name and address. Ask for a callback number." };
         const phone = a.callback_phone === "caller_id" ? c.callerPhone : a.callback_phone === "on_file" ? phoneDigits(state.lookup?.phone) : phoneDigits(a.callback_phone); if (!phone) missing.push("a ten-digit callback number");
         if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
+        if (a.issue_type !== "maintenance" && (!a.started.trim() || /not asked/i.test(a.started))) missing.push("when the problem started");
         if (a.name.trim().length < 2) missing.push("their name");
         if (!a.system_type.trim()) missing.push("the type of system"); if (!a.access_notes.trim()) missing.push("how to get in");
         const area = serviceArea(a.zip); if (area.status !== "in") return { error: "That ZIP isn't confirmed in our area. Check it with find_times." };
         if (missing.length) return { ready: false, still_need: missing };
-        // Don't rely on the model remembering to look up membership.
-        if (!state.lookup?.customerId) {
-          const [first, ...rest] = a.name.trim().toLowerCase().split(/\s+/); const last = rest.at(-1) ?? "";
-          let found = c.callerIdMatch.filter((m) => m.firstName.toLowerCase() === first && (!last || m.lastName.toLowerCase() === last));
-          if (!found.length && last) found = await fsm.findByName(first, last, a.zip.replace(/\D/g, ""));
-          if (!found.length) found = (await fsm.findByAddress(a.street, a.unit, a.zip)).filter((m) => m.firstName.toLowerCase() === first && (!last || m.lastName.toLowerCase() === last));
-          if (found.length === 1) await save({ lookup: { customerId: found[0].customerId, member: found[0].member, phone: found[0].phone } });
-        }
         const slot = state.offered?.find((s) => s.id === a.slot_id);
         if (!slot) return { error: "Use a slot_id from find_times." };
-        const { urgency } = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now });
+        const rated = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now }).urgency;
+        const urgency = call.urgency === "priority" ? "priority" : rated;
+        if (slot.borough !== area.borough || (slot.priority && urgency !== "priority")) return { error: "The address or problem changed since those times were found. Use find_times again." };
         const onFile = state.lookup?.member;
         const memberStatus = onFile && onFile !== "unverified" ? onFile : a.says_member ? "unverified" : "not_member";
         a.unit = a.unit ? a.unit.replace(/^\s*(apartment|apt\.?|unit|suite|#)\s*/i, "").trim() || null : null;
-        const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
-        const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, and we'll reach you at the number ending in ${sayDigits(phone!.slice(-4))}. Is that all right?`;
-        // If the agent already read back this exact address, time and number, and the caller said yes, don't make them hear it twice.
-        const flat = (t: string) => t.toLowerCase().replace(/\b12\s*am\b/g, "midnight").replace(/\b12\s*pm\b/g, "noon").replace(/[^a-z0-9]/g, "");
-        const heard = flat(unsayDigits(c.lastAgent)), hours = flat(slot.label.slice(slot.label.indexOf("between"))), day = flat(slot.label.split(",")[1] ?? slot.label);
-        const alreadyRead = [flat(a.street), hours, day, phone!.slice(-4), ...(a.unit ? [flat(a.unit)] : [])].every((x) => heard.includes(x));
-        const saidYes = /^\s*(uh[, ]*|um[, ]*)?(yes|yeah|yep|yup|correct|that'?s right|right|perfect|sounds good|sure|okay|ok)\b/i.test(said) && !/\b(but|actually|wait|except|no|not|change|wrong)\b/i.test(said);
+        const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, started: a.started, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
+        const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, in ${area.borough}, and we'll reach you at the number ending in ${sayDigits(phone!.slice(-4))}. Is that all right?`;
+        // If the agent already read back this exact visit and the caller said yes, don't make them hear it twice.
+        const alreadyRead = heardReadBack(c.lastAgent, { label: slot.label, street: a.street, unit: a.unit, phone: phone! }), saidYes = clearYes(said);
         if (alreadyRead && saidYes) {
           await save({ prepared: { turn: turn - 1, readBack, visit } });
           return { ready: true, note: "They already heard this read back and said yes. Use confirm_visit now. Don't read it back again." };
@@ -351,14 +442,19 @@ function makeTools(c: {
       inputSchema: z.object({}),
       execute: run("confirm_visit", async () => {
         if (!said) return { error: "The caller hasn't answered yet." };
-        if (state.visitId) return { booked: true, visit: state.visitId, note: "Already booked." };
+        if (state.visitId) return { booked: true, visit: state.visitId, note: `The only visit booked is ${state.prepared?.visit.label ?? "the first one"}. Nothing else changed.` };
         const p = state.prepared;
         if (!p) return { error: "Nothing prepared. Use prepare_visit first." };
         // The read-back and the yes can't happen in the same turn.
         if (turn <= p.turn) return { error: "Say the read-back and wait for the caller to answer." };
-        // Only book what was actually read back. If the agent improvised or the details changed, start over.
-        if (!c.lastAgent.toLowerCase().includes(String(p.visit.street).toLowerCase())) return { error: "Your last line didn't read back the prepared visit. If anything changed, use prepare_visit again, then say its read-back." };
-        if (/^\s*(no|nope|wait|hold on|actually|that'?s wrong|not quite)\b/i.test(said) && !/\b(yes|that'?s right|correct)\b/i.test(said)) return { error: "That sounded like a no. Ask what to change, then prepare again." };
+        // Only book exactly what was read back, and only on a clear yes.
+        if (!heardReadBack(c.lastAgent, p.visit as any)) {
+          // They said yes to something else (or to "are you there?"). Read it back for real, then wait.
+          await save({ prepared: { ...p, turn } });
+          c.onReadBack(`Just to make sure I have it right. ${p.readBack}`);
+          return { error: "Not booked yet. The read-back was just spoken again. Stop and wait." };
+        }
+        if (!clearYes(said)) return { error: "That wasn't a clear yes. Answer them, then ask if the visit is right." };
         const r = await fsm.bookVisit({ callId: input.callId, ...(p.visit as any) });
         if (!r.ok) { await save({ prepared: null }); return { booked: false, reason: "Someone just took that time.", note: "Apologize, use find_times again and offer another." }; }
         await Promise.all([save({ visitId: r.id }), store.setOutcome(input.callId, p.visit.urgency === "priority" ? "booked_priority" : "booked")]);
@@ -370,9 +466,12 @@ function makeTools(c: {
       description: "Asks the office to call the caller back. Use when they want a person, are upset, are on a county line, when there are no times, to change a booking, after a system failure, or for safety follow-up.",
       inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "no_times", "change_booking", "system_failure", "commercial", "safety", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
       execute: run("create_callback", async (a: any) => {
-        const id = await fsm.createCallback({ callId: input.callId, reason: a.reason, name: a.name, phone: phoneDigits(a.phone) ?? c.callerPhone, summary: a.summary });
+        const number = phoneDigits(a.phone) ?? phoneDigits(state.lookup?.phone) ?? c.callerPhone;
+        if (!number && a.reason !== "safety" && a.reason !== "commercial") return { created: false, error: "We don't have a number to call. Ask for their name and best number, then try again." };
+        const id = await fsm.createCallback({ callId: input.callId, reason: a.reason, name: a.name, phone: number, summary: String(a.summary).slice(0, 300) });
+        await save({ callback: a.reason });
         if (!state.visitId && !state.danger) await store.setOutcome(input.callId, a.reason === "commercial" ? "declined_commercial" : "callback");
-        return { created: true, id, have_number: Boolean(phoneDigits(a.phone) ?? c.callerPhone), note: "Say the office will call back. Don't promise an exact time." };
+        return { created: true, id, note: "Say the office will call back. Don't promise an exact time." };
       }),
     }),
   };

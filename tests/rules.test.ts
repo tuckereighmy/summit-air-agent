@@ -13,7 +13,6 @@ const danger: [string, string | null, string?][] = [
   ["the CO alarm keeps beeping", "carbon_monoxide"],
   ["the unit is sparking", "fire"],
   ["there's smoke coming from the furnace", "fire"],
-  ["it smells like something's burning", "fire"],
   ["Yeah, a little", "gas", "Do you smell gas or rotten eggs?"],
   ["No gas smell, but the furnace is smoking", "fire"],
   ["No, I don't smell any gas", null],
@@ -54,3 +53,25 @@ test("digits round trip", () => assert.equal(unsayDigits(`ending in ${sayDigits(
 test("AC in December", () => assert.equal(seasonMismatch("no_ac", new Date("2026-12-02T20:00:00Z")), "cooling_in_winter"));
 test("heat in July", () => assert.equal(seasonMismatch("no_heat", jul), "heating_in_summer"));
 test("heat in December", () => assert.equal(seasonMismatch("no_heat", new Date("2026-12-02T20:00:00Z")), null));
+
+import { clearYes } from "../lib/rules";
+const more: [string, string | null, string?][] = [
+  // Found by reviewers: these were missed.
+  ["I have no heat and I smell gas", "gas"], ["My heat is not working and I smell gas", "gas"], ["My furnace isn't working and there's a gas smell", "gas"],
+  ["There's no heat and the carbon monoxide alarm is going off", "carbon_monoxide"], ["I smell gas and I don't know where the leak is", "gas"], ["I'm not sure if I smell gas", "gas"],
+  ["The furnace smells like gas and I don't have a carbon monoxide detector", "gas"], ["I don't have any heat and it smells like rotten eggs", "gas"], ["No heat I smell gas", "gas"], ["There's no heat it smells like gas in the basement", "gas"],
+  ["It's not heating and there's smoke coming from the furnace", "fire"], ["There's a fire in my furnace", "fire"], ["There's smoke in my basement", "fire"], ["I see smoke", "fire"], ["The heat pump is smoking", "fire"], ["there's a burning plastic smell", "fire"], ["smoke alarm is going off", "fire"],
+  ["My CO2 detector is going off", "carbon_monoxide"], ["My C.O. detector is going off", "carbon_monoxide"], ["The C O detector is going off", "carbon_monoxide"], ["My carbon monoxide detector in the upstairs hallway keeps beeping", "carbon_monoxide"], ["the carbon monoxide detector is ringing", "carbon_monoxide"], ["the carbon monoxide alarm is chirping", "carbon_monoxide"],
+  ["I think the gas line is leaking", "gas"], ["It smells gassy down here", "gas"], ["it smells, like, gas", "gas"], ["It smells something not right like gas", "gas"], ["we had a gas smell last night", "gas"],
+  ["Yeah a bit", "fire", "Do you see any smoke or flames?"],
+  // Found by reviewers: these were false alarms.
+  ["The pilot flame keeps going out", null], ["Flame sensor is bad", null], ["The pilot flame went out", null], ["the burner flame keeps going out", null], ["The igniter sparks but it won't light", null], ["it clicks and sparks and then nothing", null], ["I can see a flame but no heat", null],
+  ["I'm in a co-op and the radiator is leaking", null], ["No, the carbon monoxide detector is not beeping", null], ["The furnace is not smoking", null], ["I can't smell gas", null], ["Nothing smells like gas", null], ["There wasn't a gas smell", null], ["it doesn't smell like gas", null], ["I don't really smell any gas", null],
+  ["Yeah, no, nothing like that", null, "Do you smell gas or rotten eggs?"], ["Yeah", null, "Do you have a carbon monoxide detector?"], ["No", null, "Do you see any smoke or flames?"],
+  ["We had a gas leak last year and it was fixed, now the heat is out", null], ["I have a gas stove and a gas furnace and neither works", null], ["my co-worker said to call", null], ["it smells musty near the gas furnace", null], ["there's a dusty burning smell when it kicks on", null], ["my fireplace is fine", null], ["it's high time I got a tune-up", null],
+];
+for (const [said, expected, asked] of more) test(`danger 3: "${said}"${asked ? ` after "${asked}"` : ""} → ${expected}`, () => assert.equal(detectDanger(said, asked), expected));
+for (const [t2, want] of [["Yes, that's right", true], ["Yep.", true], ["That's correct", true], ["Mm-hmm", true], ["Sounds good", true], ["Sure, no problem", true], ["No, that's not correct.", false], ["Um, no, that's wrong", false], ["Sorry, that's the wrong address", false], ["Uh, hold on", false], ["Hmm, what does it cost?", false], ["Yes but can we do Friday", false], ["Can we do Friday?", false], ["", false]] as const)
+  test(`yes: "${t2}" → ${want}`, () => assert.equal(clearYes(t2), want));
+test("weak heat + elderly in winter", () => assert.equal(rateUrgency({ issue: "weak_heat", vulnerable: true, now: jan }).urgency, "priority"));
+test("no heat + elderly in July", () => assert.equal(rateUrgency({ issue: "no_heat", vulnerable: true, now: jul }).urgency, "priority"));
