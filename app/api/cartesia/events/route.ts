@@ -1,4 +1,4 @@
-/** Cartesia tells us when a call ends, so the dashboard can show it as finished. */
+/** Cartesia tells us when a call ends, so we can mark it finished. */
 import { webhookSecret } from "@/lib/webhook";
 import { after } from "next/server";
 import { alertCallEnded, callerHungUp } from "@/lib/alerts";

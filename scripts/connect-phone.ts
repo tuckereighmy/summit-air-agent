@@ -36,7 +36,7 @@ async function main() {
   let hook = (hooks.data ?? []).find((h: any) => h.url === url)?.id as string | undefined;
   hook ??= (await api("POST", "/agents/webhooks", { display_name: "Summit Air call log", url, secret: webhookSecret() })).id;
   const alertId = await upsert("Summit Air on-call alert (case study)", {
-    instructions: "Our alert system is down. Say: there is a Summit Air emergency, please open the dashboard. Then end the call.",
+    instructions: "Our alert system is down. Say: there is a Summit Air emergency, please check the call log. Then end the call.",
     initial_message: "Summit Air emergency. {{summary}} Say accept to take it, or say repeat.",
     timezone: "America/New_York", model: brain("/api/alert/v1"), speculative_generation: false, language: { primary: "en" },
     audio: { output: { voice_id: VOICE, speed: 1.0 } }, turn: { inactivity_end_call_secs: 20, inactivity_check_in_secs: 8 },

@@ -4,7 +4,7 @@
  *   2. Reply: the model talks and uses our tools.
  *   3. Notes: a second, smaller model reads the same words and fills in the
  *      job details beside the call, so note-taking never slows the reply.
- * Every step is written to the dashboard.
+ * Every step is saved to the call log.
  */
 import { createHash } from "node:crypto";
 import { gateway, generateText, isStepCount, jsonSchema, Output, streamText, tool } from "ai";
