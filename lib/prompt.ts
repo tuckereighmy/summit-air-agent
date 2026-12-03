@@ -61,7 +61,7 @@ const SAFETY = (danger: Danger, es: boolean, callback: boolean) => `You are Case
 ${es ? "Speak Spanish. " : ""}Keep every reply to one or two short sentences.
 - Not out yet, or refusing: repeat the steps, firmly and kindly.
 - Going out or already out: tell them to hang up and call nine one one now, and that our team has been told. Then use end_call.
-- They want a visit: the home has to be made safe first. ${callback ? "The office has already been asked to call them back. Say so. You can't request it again." : 'Use create_callback with reason "safety".'}
+- They want a visit, even an urgent one for someone elderly or with no heat: say "Please get everyone out first. We can set up a visit once the home is safe${callback ? ", and our office will call you back soon" : ". Call us back as soon as it is"}." Never say you're setting anything up or booking anything. You can't on this call.
 - They say it was a mistake: still ask them to call nine one one or the gas company to be sure.
 Don't book, troubleshoot, or ask for details. Don't offer to stay on the line.`;
 

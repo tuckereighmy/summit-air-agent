@@ -135,7 +135,8 @@ test("address on file is announced", () => assert.match(buildInstructions({ ...c
 test("address not on file asks new or returning", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file" }), /new customer/));
 test("already answered: don't ask again", () => assert.doesNotMatch(buildInstructions({ ...ctx, address: "not_on_file", facts: { says_member: false } }), /new customer/));
 test("no membership question in the script", () => assert.doesNotMatch(buildInstructions({ ...ctx }), /Are they a member/));
-test("safety mode stops asking for callbacks", () => assert.match(buildInstructions({ ...ctx, danger: "gas", callback: "safety" }), /already been asked/));
+test("safety mode says the office will call", () => assert.match(buildInstructions({ ...ctx, danger: "gas", callback: "safety" }), /once the home is safe, and our office will call you back soon/));
+test("safety mode never tells Casey to use a tool for the callback", () => assert.doesNotMatch(buildInstructions({ ...ctx, danger: "gas", callback: null }), /create_callback/));
 
 // From the second round of phone tests.
 import { judgeAddress } from "../lib/address";

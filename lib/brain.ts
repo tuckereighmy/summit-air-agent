@@ -147,6 +147,11 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     return;
   }
   if (quiet) log("quiet", { note: "The caller went quiet" });
+  // On a safety call the office always calls back. Code asks for it once, so Casey can say so truthfully without a tool.
+  if (call.state.danger && !call.state.callback) {
+    const ok = await fsm.createCallback({ callId, reason: "safety", name: call.facts.name ?? null, phone: phoneDigits(call.facts.callback_phone) ?? phoneDigits(call.state.lookup?.phone) ?? callerPhone, summary: `Safety call: ${call.state.danger.replace("_", " ")}. Told to leave and call 911. Call back about a visit once the home is safe. ${call.facts.issue ?? ""}`.trim() }).then(() => true).catch(() => false);
+    if (ok) { call.state.callback = "safety"; await store.patchState(callId, { callback: "safety" }); log("rule", { rule: "Callback created by code", because: "Safety call" }); }
+  }
   // Silence right after the read-back: check in and read it back again in code, so their yes can book it without a third hearing.
   const waiting = call.state.prepared;
   if (quiet && waiting && !call.state.visitId && !call.state.danger && heardReadBack(lastAgent, waiting.visit as any) && !/^are you still there/i.test(lastAgent.trim())) {
@@ -196,8 +201,8 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     // One visit per call. Anything after that goes to a person, so nothing can sound changed when it isn't.
     if (call.state.visitId) for (const k of ["find_times", "prepare_visit", "confirm_visit"]) delete tools[k];
     if (call.state.danger) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member", "report_danger"]) delete tools[k];
-    // One safety callback is enough. Without this, every "just book me" asks the office again.
-    if (call.state.danger && call.state.callback) delete tools.create_callback;
+    // On a safety call, code has already asked the office to call back (below), so Casey never "sets that up".
+    if (call.state.danger) delete tools.create_callback;
     for (const p of input.passThrough) tools[p.name] = tool({ description: p.description ?? p.name, inputSchema: jsonSchema(p.parameters ?? { type: "object", properties: {} }) });
 
     const result = streamText({
