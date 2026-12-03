@@ -21,7 +21,7 @@ const NOTES_MODEL = process.env.NOTES_MODEL || "openai/gpt-5.4-mini";
 export type Msg = { role: "user" | "assistant"; content: string };
 export type PassThroughTool = { name: string; description?: string; parameters?: any };
 export type TurnInput = {
-  callId: string; source: "phone" | "test" | "replay"; callerId: string | null; messages: Msg[];
+  callId: string; source: "phone" | "web" | "test" | "replay"; callerId: string | null; messages: Msg[];
   passThrough: PassThroughTool[]; signal?: AbortSignal; now?: Date;
   /** Work that must finish but shouldn't hold up the reply. */
   pending?: Promise<unknown>[];

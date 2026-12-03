@@ -8,7 +8,7 @@ const MAX_TRIES = 2, MAX_PER_DAY = 25, WAIT_BEFORE_RETRY_MS = 45_000;
 export async function fireAlert(alertId: string, source: string) {
   const to = phoneDigits(process.env.ON_CALL_PHONE);
   // Practice and replay calls must never ring a real phone.
-  if (process.env.ALERT_CALLS !== "on" || !to || !process.env.CARTESIA_API_KEY || source !== "phone") {
+  if (process.env.ALERT_CALLS !== "on" || !to || !process.env.CARTESIA_API_KEY || (source !== "phone" && source !== "web")) {
     await sql`update dashboard.alerts set status = 'off' where id = ${alertId}`;
     return;
   }

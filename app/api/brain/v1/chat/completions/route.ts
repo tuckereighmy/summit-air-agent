@@ -24,7 +24,10 @@ export async function POST(request: Request) {
   if (!body || !Array.isArray(body.messages)) return Response.json({ error: "Bad request" }, { status: 400 });
 
   const vars = body.cartesia_extra_body?.dynamic_variables ?? {};
-  const callId = String(vars.system__conversation_id ?? `no-id-${Date.now()}`);
+  const rawId = String(vars.system__conversation_id ?? `no-id-${Date.now()}`);
+  // "channel" is set by our own server when it starts a voice test or a browser call.
+  const voiceTest = vars.channel === "voice_test";
+  const callId = voiceTest && !rawId.startsWith("test-") ? `test-voice-${rawId}` : rawId;
   const messages: Msg[] = body.messages
     .filter((m: any) => (m.role === "user" || m.role === "assistant") && textOf(m.content).trim())
     .map((m: any) => ({ role: m.role, content: textOf(m.content) }));
@@ -44,7 +47,7 @@ export async function POST(request: Request) {
       const warm = setInterval(() => send({}), 2000);
       try {
         const work = runTurn(
-          { callId, source: callId.startsWith("test-") ? "test" : "phone", callerId: vars.system__caller_id ? String(vars.system__caller_id) : null, messages, passThrough, signal: request.signal },
+          { callId, source: callId.startsWith("test-") ? "test" : vars.channel === "web" ? "web" : "phone", callerId: vars.system__caller_id ? String(vars.system__caller_id) : null, messages, passThrough, signal: request.signal },
           {
             text: (t) => send({ content: t }),
             toolCall: (name, args) => { calledTool = true; send({ tool_calls: [{ index: 0, id: `call_${Date.now()}`, type: "function", function: { name, arguments: JSON.stringify(args ?? {}) } }] }); },
