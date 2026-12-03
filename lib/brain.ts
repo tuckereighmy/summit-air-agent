@@ -175,6 +175,17 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   // ── 3. Notes run beside the reply. ──
   const notes = said ? takeNotes(input, call, turn, now, log).catch((e) => log("error", { where: "notes", message: String(e?.message ?? e).slice(0, 200) })) : null;
 
+  // An address the city doesn't list is questioned by code, on the first turn we know. The AI was told to and put it off for eight turns.
+  if (!quiet && !spanish && !call.state.danger && !call.state.visitId && pendingAddressCheck(call.state.address, messages, "")) {
+    const line = "Thanks. Before we go on, I'm not finding that address. Can you spell the street name for me?";
+    ev.text(line); ev.done?.();
+    log("rule", { rule: "Asked to spell the street", because: `${call.state.address!.street} isn't in the city's address list` });
+    log("said", { text: line, scripted: true }, since());
+    await notes;
+    await Promise.all([...logs, ...(input.pending ?? [])]);
+    return;
+  }
+
   // ── 2. Reply. ──
   // Checked in code the moment they say it, so nobody answers ten more questions before hearing we can't come.
   const zip = heardZip(said) ?? (call.facts.zip ? String(call.facts.zip) : null);
