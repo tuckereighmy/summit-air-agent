@@ -136,3 +136,24 @@ test("address not on file asks new or returning", () => assert.match(buildInstru
 test("already answered: don't ask again", () => assert.doesNotMatch(buildInstructions({ ...ctx, address: "not_on_file", facts: { says_member: false } }), /new customer/));
 test("no membership question in the script", () => assert.doesNotMatch(buildInstructions({ ...ctx }), /Are they a member/));
 test("safety mode stops asking for callbacks", () => assert.match(buildInstructions({ ...ctx, danger: "gas", callback: "safety" }), /already been asked/));
+
+// From the second round of phone tests.
+import { judgeAddress } from "../lib/address";
+import { isEcho } from "../lib/checks";
+const city = [{ housenumber: "55", street: "RUTLEDGE STREET", postalcode: "11249" }, { housenumber: "55", street: "BERRY STREET", postalcode: "11249" }, { housenumber: "350", street: "5 AVENUE", postalcode: "10118" }, { housenumber: "22-10", street: "STEINWAY STREET", postalcode: "11105" }, { housenumber: "200", street: "EAST 72 STREET", postalcode: "10021" }];
+test("a real address", () => assert.deepEqual(judgeAddress("55 Berry Street", "11249", city), { found: "yes" }));
+test("misheard street name", () => assert.deepEqual(judgeAddress("55 Barry Street", "11249", city), { found: "near", suggest: "55 Berry Street" }));
+test("street word left off", () => assert.deepEqual(judgeAddress("55 Berry", "11249", city), { found: "near", suggest: "55 Berry Street" }));
+test("made-up address", () => assert.deepEqual(judgeAddress("1503 Creek Road", "11249", city), { found: "no" }));
+test("right street, wrong ZIP", () => assert.deepEqual(judgeAddress("55 Berry Street", "11201", city), { found: "no" }));
+test("5th Avenue is 5 AVENUE", () => assert.deepEqual(judgeAddress("350 5th Avenue", "10118", city), { found: "yes" }));
+test("Queens house number", () => assert.deepEqual(judgeAddress("2210 Steinway Street", "11105", city), { found: "yes" }));
+test("East 72nd Street", () => assert.deepEqual(judgeAddress("200 East 72nd St", "10021", city), { found: "yes" }));
+for (const e of ["Air, this is Casey.", "What's going on with your heating?"]) test(`echo: ${e}`, () => assert.equal(isEcho(e, GREETING), true));
+for (const e of ["Hey Casey.", "My heating is out.", "this is Tucker"]) test(`not an echo: ${e}`, () => assert.equal(isEcho(e, GREETING), false));
+test("holding a spot is a claim", () => assert.equal(claimsBooked("Great, I’ll hold that spot for you."), true));
+test("I'll have someone call is a promise", () => assert.equal(promisesCallback("I'll have someone from the office call you to discuss pricing."), true));
+test("says used before, address not on file: still said", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", facts: { says_member: true } }), /doesn't look like we have your address/));
+test("said once, not again", () => assert.doesNotMatch(buildInstructions({ ...ctx, address: "not_on_file", addressSaid: true }), /doesn't look like we have your address/));
+test("fake address is questioned", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", addressCheck: { street: "1503 Creek Road", zip: "11249", real: "no" } }), /not finding that address/));
+test("misheard address is offered back", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", addressCheck: { street: "55 Barry Street", zip: "11249", real: "near", suggest: "55 Berry Street" } }), /is that 55 Berry Street\?/));

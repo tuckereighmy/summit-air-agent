@@ -11,7 +11,7 @@ export const isQuietNote = (t: string) => /do not mention this instruction/i.tes
 const plain = (t: string) => t.replace(/[’‘]/g, "'");
 
 // ── Is what the AI said true? ───────────────────────────────────────────
-const CLAIM = /\b(?:you're|you are|it's|it is|that's|that is|everything's|visit is|appointment is|you've got)\s+(?:now |all )?(?:all set|set|booked|scheduled|confirmed|on the schedule)\b|\bi(?:'ve| have) (?:booked|scheduled)\b|\bi(?:'ve| have) (?:got )?you (?:down|booked|scheduled|set|on the schedule)\b|\b(?:está|queda|quedó) (?:reservad|agendad|confirmad|programad)[oa]\b/i;
+const CLAIM = /\b(?:you're|you are|it's|it is|that's|that is|everything's|visit is|appointment is|you've got)\s+(?:now |all )?(?:all set|set|booked|scheduled|confirmed|on the schedule)\b|\bi(?:'ve| have) (?:booked|scheduled)\b|\bi(?:'ve| have) (?:got )?you (?:down|booked|scheduled|set|on the schedule)\b|\bi(?:'ll| will|'ve| have) (?:hold|held|reserved?|saved?|put a hold on)\b[^.?!]{0,20}\b(?:spot|time|slot|appointment)\b|\b(?:está|queda|quedó) (?:reservad|agendad|confirmad|programad)[oa]\b/i;
 const NOT_CLAIM = /\b(?:not|isn't|aren't|once|before|until|if|when|can't|unable|no)\b[^.?!]{0,30}\b(?:booked|scheduled|confirmed|set|reservad[oa]|agendad[oa])\b/i;
 export const claimsBooked = (t: string) => CLAIM.test(plain(t)) && !NOT_CLAIM.test(plain(t));
 export const wantsChange = (t: string) => /\b(change|reschedul\w*|move it|move that|cancel\w*|different (?:day|time)|instead|another (?:day|time)|(?:day|hour|week) (?:later|earlier)|later (?:day|time)|earlier (?:day|time))\b/i.test(plain(t));
@@ -19,9 +19,17 @@ export const claimsChanged = (t: string) => /\bi(?:'ve| have|'ll| will) (?:now )
 export const promisesCallback = (t: string) => {
   // "The technician will call on the way" and "the office will confirm your account" aren't promises to call back.
   const rest = plain(t).replace(/[^.?!]*\b(?:technician|account|membership)\b[^.?!]*[.?!]?/gi, "");
+  if (/\bi(?:'ll| will) (?:have|get|ask) (?:someone|somebody|the office|our office|a (?:person|manager|teammate|team member))\b[^.?!]{0,30}\b(?:call|reach|contact|follow)/i.test(rest)) return true;
   return /\b(?:the office|our office|someone|somebody|our team|the team|a team ?member|a teammate|one of (?:us|our \w+)|a person|a manager|we)(?:'ll| will)\b[^.?!]{0,40}\b(?:call you|give you a (?:call|ring)|call back|call to|reach out|follow up|get back to|be in touch|contact you|text you|confirm)\b/i.test(rest);
 };
 export const promisesNote = (t: string) => /\bi(?:'ll| will) (?:note|make a note|pass|let (?:them|the office))/i.test(plain(t));
+
+/** On speakerphone, Cartesia sometimes hears the agent's own greeting as the caller. */
+export const isEcho = (said: string, greeting: string) => {
+  const flat = (t: string) => plain(t).toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+  const s = flat(said);
+  return s.split(" ").length >= 3 && flat(greeting).includes(s);
+};
 
 // ── Did it really ask? ──────────────────────────────────────────────────
 const QUESTIONS: { need: string; asked: RegExp; offered: RegExp; when?: (c: AskContext) => boolean }[] = [

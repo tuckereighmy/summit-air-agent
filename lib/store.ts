@@ -4,14 +4,14 @@ import { sql } from "./db";
 
 export type CallState = {
   danger?: "gas" | "carbon_monoxide" | "fire" | null;
-  offered?: { id: string; label: string; borough: string; priority: boolean }[];
+  offered?: { id: string; label: string; borough: string; priority: boolean; turn?: number; named?: boolean }[];
   lookup?: { customerId: string | null; member: string; phone?: string | null; first?: string; last?: string; street?: string; access?: string | null; history?: import("./servicetitan").History } | null;
   lookupMisses?: number;
   callback?: string | null;
   prepared?: { turn: number; readBack: string; visit: Record<string, any> } | null;
   visitId?: string | null;
   /** Whether the address they gave belongs to a customer on file. Checked once per address. */
-  address?: { key: string; onFile: boolean } | null;
+  address?: { key: string; street: string; onFile: boolean; real?: "yes" | "near" | "no" | null; suggest?: string } | null;
   /** Turns in a row where the AI failed to answer. */
   failures?: number;
 };

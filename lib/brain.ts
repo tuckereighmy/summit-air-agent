@@ -11,8 +11,9 @@ import { gateway, generateText, isStepCount, jsonSchema, Output, streamText, too
 import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import { z } from "zod";
 import { fireAlert } from "./alerts";
-import { buildInstructions } from "./prompt";
-import { claimsBooked, claimsChanged, inSpanish, isQuietNote, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
+import { buildInstructions, GREETING } from "./prompt";
+import { checkAddress } from "./address";
+import { claimsBooked, claimsChanged, inSpanish, isEcho, isQuietNote, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
 import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, heardZip, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
 import { sql } from "./db";
 import * as fsm from "./servicetitan";
@@ -119,20 +120,18 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       log("rule", { rule: "Account found", because: "First name, last name, street, and ZIP or unit all match a customer on file" });
     }
   }
-  // Is this an address we've been to? Checked once per address, as soon as the notes have it.
-  if (call.facts.street && !call.state.danger && !call.state.lookup?.customerId) {
-    const street = String(call.facts.street), key = `${fsm.streetKey(street)}|${fsm.unitKey(call.facts.unit)}|${call.facts.zip ?? ""}`;
-    if (call.state.address?.key !== key) {
-      const onFile = await fsm.findByAddress(street, call.facts.unit ?? null, call.facts.zip ?? null).then((m) => m.length > 0).catch(() => null);
-      if (onFile !== null) {
-        call.state.address = { key, onFile };
-        await store.patchState(callId, { address: call.state.address });
-        log("rule", { rule: onFile ? "Address is on file" : "Address isn't on file", because: street });
-      }
-    }
-  }
+  // Is this an address we've been to, and is it a real one? Checked once per address, as soon as the notes have it.
+  if (call.facts.street && !call.state.danger && !call.state.lookup?.customerId) await lookUpAddress(call, String(call.facts.street), call.facts.unit ?? null, call.facts.zip ? String(call.facts.zip) : null, log);
   const dbMs = since();
   if (said) log("heard", { text: said });
+  // The agent's own greeting, heard back through a speakerphone. Don't answer it as if the caller said it.
+  if (turn <= 2 && said && !danger && !call.state.danger && isEcho(said, GREETING)) {
+    ev.text("Go ahead, I'm listening."); ev.done?.();
+    log("rule", { rule: "Ignored an echo", because: "The caller's line was the agent's own greeting" });
+    log("said", { text: "Go ahead, I'm listening.", scripted: true }, since());
+    await Promise.all([...logs, ...(input.pending ?? [])]);
+    return;
+  }
   // The safety words were said, but the record didn't save (or the AI said them). Save it now.
   if ((danger || alreadyWarned) && !call.state.danger) {
     const kind = danger ?? messages.map((m) => (m.role === "assistant" ? scriptKind(m.content) : null)).find(Boolean) ?? "gas";
@@ -148,6 +147,15 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     return;
   }
   if (quiet) log("quiet", { note: "The caller went quiet" });
+  // Silence right after the read-back: check in and read it back again in code, so their yes can book it without a third hearing.
+  const waiting = call.state.prepared;
+  if (quiet && waiting && !call.state.visitId && !call.state.danger && heardReadBack(lastAgent, waiting.visit as any) && !/^are you still there/i.test(lastAgent.trim())) {
+    const line = `Are you still there? ${waiting.readBack}`;
+    ev.text(line); ev.done?.();
+    log("said", { text: line, scripted: true }, since());
+    await Promise.all([...logs, ...(input.pending ?? [])]);
+    return;
+  }
 
   // ── 3. Notes run beside the reply. ──
   const notes = said ? takeNotes(input, call, turn, now, log).catch((e) => log("error", { where: "notes", message: String(e?.message ?? e).slice(0, 200) })) : null;
@@ -162,7 +170,9 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
     account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)), accessOnFile: !!call.state.lookup.access, history: call.state.lookup.history } : null,
     offered: call.state.offered ?? [],
-    callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : "not_on_file") : null, askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
+    callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : "not_on_file") : null,
+    addressSaid: messages.some((m) => m.role === "assistant" && /\bon file\b|been out to your home/i.test(m.content)),
+    addressCheck: pendingAddressCheck(call.state.address, messages, call.facts.zip ? String(call.facts.zip) : ""), askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
     prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
   });
   // If they talked over "you're booked", Cartesia drops that reply and they never hear it. Say it before anything else.
@@ -289,6 +299,30 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   await Promise.all([...logs, ...(input.pending ?? [])]);
 }
 
+/** Looks the address up in our customers and in the city's address list, once per address. */
+async function lookUpAddress(call: store.CallRow, street: string, unit: string | null, zip: string | null, log: (k: string, d: unknown) => void) {
+  const z = (zip ?? "").replace(/\D/g, ""), key = `${fsm.streetKey(street)}|${fsm.unitKey(unit)}|${z}`;
+  if (call.state.address?.key === key) return call.state.address;
+  const [onFile, real] = await Promise.all([
+    fsm.findByAddress(street, unit, zip).then((m) => m.length > 0).catch(() => null),
+    z.length === 5 && serviceArea(z).status === "in" ? checkAddress(street, z) : null,
+  ]);
+  if (onFile === null) return call.state.address ?? null;
+  const address: NonNullable<store.CallState["address"]> = { key, street, onFile, real: onFile ? "yes" : real?.found ?? null, ...(!onFile && real?.found === "near" ? { suggest: real.suggest } : {}) };
+  call.state.address = address;
+  await store.patchState(call.id, { address });
+  log("rule", { rule: onFile ? "Address is on file" : "Address isn't on file", because: street });
+  if (!onFile && real) log("rule", { rule: real.found === "yes" ? "Address is real" : real.found === "near" ? "Address is close to a real one" : "Address not found in New York City", because: real.found === "near" ? `${street} → ${real.suggest}` : street });
+  return address;
+}
+/** Has the agent already asked about an address the city doesn't list? */
+const askedAboutAddress = (a: NonNullable<store.CallState["address"]>, agentWords: string) => a.real === "near" ? agentWords.toLowerCase().includes((a.suggest ?? "\u0000").toLowerCase()) : /not finding that address|can't find that address|couldn't find that address|spell the street/i.test(agentWords);
+function pendingAddressCheck(a: store.CallState["address"], messages: Msg[], zip: string) {
+  if (!a || a.onFile || (a.real !== "near" && a.real !== "no")) return null;
+  if (askedAboutAddress(a, messages.filter((m) => m.role === "assistant").map((m) => m.content).join("\n"))) return null;
+  return { street: a.street, zip, real: a.real, suggest: a.suggest };
+}
+
 type Account = fsm.CustomerMatch;
 const asLookup = async (m: Account, callId: string) => ({ history: await fsm.history(m.customerId, callId).catch(() => undefined), customerId: m.customerId, member: m.member, phone: m.phone, access: m.accessNotes, first: m.firstName, last: m.lastName, street: m.street });
 
@@ -321,7 +355,7 @@ const goodbye = (now: Date) => { const h = Number(new Intl.DateTimeFormat("en-US
 const FILLER: Record<string, string[]> = {
   find_times: ["Let me check our times.", "Let me see what's open.", "One moment."],
   prepare_visit: ["Okay.", "All right."],
-  confirm_visit: ["Okay, booking that now.", "Great, one moment."],
+  confirm_visit: ["Okay.", "Great, one moment."],
   create_callback: ["Okay, let me set that up."],
   lookup_member: ["Let me look that up.", "One second.", "Let me check on that."],
 };
@@ -454,7 +488,7 @@ export function makeTools(c: {
         const after = a.not_before ? new Date(`${a.not_before}T05:00:00Z`) : undefined;
         if (after && (Number.isNaN(after.getTime()) || after.getTime() < now.getTime() - 86_400_000)) return { error: "That date is in the past or isn't a real date. Check the list of dates and try again." };
         const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", test: input.source === "test", after, part: a.part_of_day, hour: a.hour });
-        await save({ offered: slots.map(({ id, label }) => ({ id, label, borough: area.borough!, priority: urgency === "priority" })) });
+        await save({ offered: slots.map(({ id, label }) => ({ id, label, borough: area.borough!, priority: urgency === "priority", turn, named: a.hour != null })) });
         if (!slots.length) return { slots: [], note: "Nothing open for that. Try part_of_day 'any' or a later day first. If there's still nothing, use create_callback with reason 'no_times'." };
         return { priority: urgency === "priority", slots: slots.map(({ id, label }) => ({ slot_id: id, time: label })), note: "Offer one or two. If they name a time you didn't offer, like 'six', don't round it to one you did. Search again with hour. These are only the first matches. If none work, ask when is better and search again with part_of_day or not_before." };
       }),
@@ -493,6 +527,10 @@ export function makeTools(c: {
         if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
         // The AI can fill in "not sure" without asking. Check the conversation itself.
         const all = (role: string) => input.messages.filter((m) => m.role === role && !isQuietNote(m.content)).map((m) => m.content).join("\n");
+        // A made-up or misheard address has to be questioned once before it's read back.
+        const addr = await lookUpAddress(call, a.street, a.unit, a.zip, log).catch(() => null);
+        if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no") && !askedAboutAddress(addr, all("assistant")))
+          missing.push(addr.real === "near" ? `to check the address: ask "Is that ${addr.suggest}?"` : "to check the address: say you're not finding it, and ask them to repeat the house number and spell the street name");
         missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId || !!state.address?.onFile, systemOnFile: !!state.lookup?.history?.last?.system, access: a.access_notes }));
         // The technician needs the caller's name, not the account holder's.
         const own = String(call.facts.name ?? ""), ownFirst = own.trim().split(/\s+/)[0]?.toLowerCase(), givenFirst = a.name.trim().split(/\s+/)[0]?.toLowerCase();
@@ -504,6 +542,8 @@ export function makeTools(c: {
         if (missing.length) return { ready: false, still_need: [...new Set(missing)], note: "Ask for the first one now. Don't make up an answer." };
         const slot = state.offered?.find((s) => s.id === a.slot_id);
         if (!slot) return { error: "Use a slot_id from find_times." };
+        // Times found this very turn haven't been offered yet, so the caller can't have picked one.
+        if (slot.turn === turn && !slot.named) return { error: "The caller hasn't heard these times yet. Offer one or two and wait for them to pick." };
         const rated = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now }).urgency;
         const urgency = call.urgency === "priority" ? "priority" : rated;
         if (slot.borough !== area.borough || (slot.priority && urgency !== "priority")) return { error: "The address or problem changed since those times were found. Use find_times again." };
@@ -513,6 +553,8 @@ export function makeTools(c: {
         const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, started: a.started, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
         // The technician gets what's on file plus anything new. Casey never sees or says the notes on file.
         visit.accessNotes = withAccessOnFile(state.lookup?.access, a.access_notes);
+        // The caller stood by an address the city doesn't list. Book it, but tell the office.
+        if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no")) visit.accessNotes = `ADDRESS NOT VERIFIED, confirm before sending anyone. ${visit.accessNotes}`;
         const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, in ${area.borough}, and we'll reach you at the number ending in ${sayDigits(phone!.slice(-4))}. Is that all right?`;
         // If the agent already read back this exact visit and the caller said yes, don't make them hear it twice.
         const alreadyRead = heardReadBack(c.lastAgent, { label: slot.label, street: a.street, unit: a.unit, phone: phone! }), saidYes = clearYes(said);
