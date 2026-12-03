@@ -11,7 +11,7 @@ export type CallState = {
   prepared?: { turn: number; readBack: string; visit: Record<string, any> } | null;
   visitId?: string | null;
   /** Whether the address they gave belongs to a customer on file. Checked once per address. */
-  address?: { key: string; street: string; onFile: boolean; real?: "yes" | "near" | "no" | null; suggest?: string } | null;
+  address?: { key: string; street: string; onFile: boolean; real?: "yes" | "near" | "no" | null; suggest?: string; /** The real street address, once found or confirmed. It sticks, however the notes spell it later. */ verified?: string } | null;
   /** Whether a customer with the caller's name is on file in their ZIP. Checked once per name and ZIP. */
   maybe?: { key: string; known: boolean } | null;
   /** Turns in a row where the AI failed to answer. */

@@ -31,6 +31,16 @@ export const isEcho = (said: string, greetings: string | string[]) => {
   return s.split(" ").length >= 3 && [greetings].flat().some((g) => flat(g).includes(s));
 };
 
+/** The first name in the caller's answer to "who am I speaking with?". "Uh, Tucker, Amy." is Tucker. */
+export function firstNameHeard(said: string): string | null {
+  let t = plain(said).trim();
+  const lead = /^(?:uh+|um+|er+|hi|hey|hello|yes|yeah|yep|sure|okay|ok|all right|alright|so|well|oh|it's|it is|this is|my name is|my name's|my first name is|i'm|i am|you're speaking with|speaking with|speaking|name's|the name is|you can call me|call me)\b[\s,.!]*/i;
+  for (let i = 0; i < 6 && lead.test(t); i++) t = t.replace(lead, "");
+  if (t.split(/\s+/).length > 5 || /\b(?:heat|heating|ac|air|furnace|boiler|schedule|appointment|checkup|problem|broken|leak|smell|gas|calling about|looking)\b/i.test(t)) return null;
+  const name = t.match(/^([A-Z][a-z'-]{1,20})\b/)?.[1];
+  return name && !/^(?:My|The|I|No|There|We|Our|Just|Is|It|A|An|What|Who|Why|Can|Do|You|Not|Thanks|Thank)$/.test(name) ? name : null;
+}
+
 /** The question the agent has now asked twice in a row, if it has. */
 export function repeatedQuestion(agentLines: string[]): string | null {
   const ask = (t: string) => plain(t).match(/[^.?!]*\?\s*$/)?.[0].trim() ?? "";

@@ -175,3 +175,10 @@ test("same question twice is caught", () => assert.ok(repeatedQuestion(["Just a 
 test("different questions aren't", () => assert.equal(repeatedQuestion(["Thanks, Tucker. Can you give me your address?", "Thanks. What's going on with your heating or cooling?"]), null));
 test("one question isn't a repeat", () => assert.equal(repeatedQuestion(["Can you give me your address?"]), null));
 test("repeat warning reaches the prompt", () => assert.match(buildInstructions({ ...ctx, repeating: "Can you give me your address?" }), /Don't ask it a third time/));
+
+// The call where a confirmed address was un-confirmed later.
+import { firstNameHeard } from "../lib/checks";
+for (const [said, want] of [["Uh, Tucker, Amy.", "Tucker"], ["All right, Toby. Amy.", "Toby"], ["My name is Tucker. Last name is Amy.", "Tucker"], ["Hi, this is Maria Alvarez", "Maria"], ["It's Denise.", "Denise"], ["My heat's out.", null], ["I'm looking to schedule a checkup", null], ["Yeah, hi, we smell gas", null], ["No.", null]] as const)
+  test(`first name in "${said}"`, () => assert.equal(firstNameHeard(said), want));
+test("first name reaches the prompt", () => assert.match(buildInstructions({ ...ctx, heardName: "Tucker" }), /Say "Thanks, Tucker\."/));
+test("confirmed address reaches the prompt", () => assert.match(buildInstructions({ ...ctx, confirmedAddress: "55 Berry Street" }), /CONFIRMED ADDRESS: 55 Berry Street/));

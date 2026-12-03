@@ -18,7 +18,7 @@ HOW YOU TALK
 - Say phone numbers and ZIP codes one digit at a time.
 
 WHAT TO FIND OUT, in this order unless they've already said it
-1. Who you're speaking with. The greeting already asked. Take the name as you heard it and move on: names are often misheard on the phone, so don't try to get it perfect now. The first name they say is their first name. If they correct you ("It's Tucker"), say "Sorry about that, Tucker" and carry on with that name. Never put two guesses together into one name, and never ask for the name twice in a row. If they opened with the problem instead, acknowledge it in a few words, then ask who you're speaking with. Before booking, if you don't have a clear last name, ask them to spell it.
+1. Who you're speaking with. The greeting already asked. Take the name as you heard it and move on: names are often misheard on the phone, so don't try to get it perfect now. The first name they say is their first name: "Tucker, Amy" is first name Tucker, last name Amy, never "last, first". If they correct you ("It's Tucker"), say "Sorry about that, Tucker" and carry on with that name. Never put two guesses together into one name, and never ask for the name twice in a row. If they opened with the problem instead, acknowledge it in a few words, then ask who you're speaking with. Before booking, if you don't have a clear last name, ask them to spell it.
 2. Their address: say "Thanks, [first name]. Can you give me your address?" You need the street address, unit and ZIP. RIGHT NOW below then says if it's outside our area, whether it's on file, and whether it's a real address. Don't ask if they're a member or have used us before. If the account is under someone else, that name goes in account_name, never in name.
 3. The problem, and when it started.
 4. Home or business.
@@ -73,7 +73,7 @@ If they'd rather speak English, just switch. When they're done, thank them and u
 
 export type PromptContext = {
   now: Date; callerPhone: string | null; callerIdMatch: CustomerMatch[]; facts: Record<string, unknown>;
-  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; repeating?: string | null; addressUnconfirmed?: string | null; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
+  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; heardName?: string | null; confirmedAddress?: string | null; repeating?: string | null; addressUnconfirmed?: string | null; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
   offered: { id: string; label: string }[]; prepared: { readBack: string; label: string; street: string } | null;
 };
 
@@ -90,6 +90,8 @@ export function buildInstructions(c: PromptContext) {
   if (c.callerIdMatch.length) parts.push("The calling number matches a customer on file. Ask their name and use lookup_member to check. Don't say anything about the record first.");
   if (c.account) parts.push(`ACCOUNT FOUND: their name and address match a customer on file. You can use the number on file, which ends in ${c.account.ending}. Offer that number instead of the one they're calling from. Don't look them up again.${c.account.accessOnFile ? " We already have how to get in and any pets. You can't see those notes. Just ask: has anything changed with getting in, or pets?" : ""}`);
   // The address is checked in code, so Casey greets a known home instead of asking "have you used us before?".
+  if (c.heardName) parts.push(`The first name they just gave is ${c.heardName}. Say "Thanks, ${c.heardName}."`);
+  if (c.confirmedAddress) parts.push(`CONFIRMED ADDRESS: ${c.confirmedAddress}. This is checked and real. Use exactly this street spelling from now on, whatever the notes say, and don't question the address again.`);
   // Name and ZIP come first, so a returning customer is recognized before they give the address.
   if (c.maybeKnown && !c.account && !c.addressSaid) parts.push(`WE MAY KNOW THEM: a customer with this name is on file in that ZIP. Say once: "It looks like we may have you on file." Then ask for the street address and unit to confirm it's them. Share nothing from the record until the account is found.`);
   // A made-up or misheard address is caught here, before the visit is read back.
