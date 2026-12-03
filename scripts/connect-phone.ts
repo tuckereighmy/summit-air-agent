@@ -54,7 +54,7 @@ async function main() {
     speculative_generation: false,
     language: { primary: "en" },
     audio: { input: { noise_suppression: "auto", keyterms: ["Summit Air", "boiler", "furnace", "heat pump", "thermostat", "mini split", "Steinway", "Flatbush", "Astoria", "Washington Heights"] }, output: { voice_id: VOICE, speed: 1.0 } },
-    turn: { inactivity_end_call_secs: 60, inactivity_check_in_secs: 10 },
+    turn: { inactivity_end_call_secs: 75, inactivity_check_in_secs: 14 },
     system_tools: { end_call: {} },
   };
   const id = await upsert(NAME, agentConfig);

@@ -31,12 +31,13 @@ export default async function Call({ params }: { params: Promise<{ id: string }>
     </Shell>
   );
 }
-const ORDER = (k: string) => ["heard", "rule", "alert", "tool", "error", "interrupted", "said", "phone", "notes", "timing"].indexOf(k);
+const ORDER = (k: string) => ["heard", "quiet", "rule", "alert", "tool", "error", "interrupted", "said", "phone", "notes", "timing"].indexOf(k);
 
 function Step({ s }: { s: any }) {
   const d = s.data ?? {}; const ms = s.ms ? <span className="ml-2 text-xs text-zinc-400">{s.ms}ms</span> : null;
   const Row = ({ label, tone, children }: any) => <div className="flex gap-3 py-1 text-sm"><span className="w-16 shrink-0"><Pill tone={tone}>{label}</Pill></span><div className="min-w-0 flex-1">{children}{ms}</div></div>;
   if (s.kind === "heard") return <Row label="Heard" tone="blue">{d.text}</Row>;
+  if (s.kind === "quiet") return <Row label="Quiet" tone="gray"><span className="text-zinc-500">The caller went quiet</span></Row>;
   if (s.kind === "said") return <Row label="Said" tone="green">{d.text || <em className="text-zinc-400">nothing</em>}{d.scripted && <span className="ml-2"><Pill>word-for-word script</Pill></span>}</Row>;
   if (s.kind === "rule") return <Row label="Rule" tone="amber"><strong>{d.rule}</strong>: {d.because}</Row>;
   if (s.kind === "alert") return <Row label="Alert" tone="red">{d.summary}</Row>;

@@ -46,3 +46,11 @@ for (const [zip, want] of [["10025","in"],["11215","in"],["11375","in"],["11691"
 test("phone", () => { assert.equal(phoneDigits("+1 (917) 555-0142"), "9175550142"); assert.equal(phoneDigits("555"), null); });
 for (const [said, want] of [["the carbon monoxide alarm went off last night","carbon_monoxide"],["I smell propane","gas"],["there's a weird odor, kind of like gas","gas"],["something stinks like rotten eggs by the boiler","gas"],["not sure, it might be a gas smell","gas"],["I'm not smelling gas","danger-none"],["we switched from gas to electric and it doesn't smell","danger-none"],["no heat and my grandmother is eighty two","danger-none"]] as const)
   test(`danger 2: "${said}"`, () => assert.equal(detectDanger(said), want === "danger-none" ? null : want));
+import { digitSpeaker, sayDigits, seasonMismatch, unsayDigits } from "../lib/rules";
+const speak = (t: string, chunk = 3) => { let o = ""; const d = digitSpeaker((x) => { o += x; }); for (let i = 0; i < t.length; i += chunk) d.push(t.slice(i, i + chunk)); d.flush(); return o; };
+for (const [i, o] of [["the number ending in 2351?", "the number ending in two three five one?"], ["ZIP 11225.", "ZIP one one two two five."], ["at 214 Ocean Avenue, unit 3B", "at 214 Ocean Avenue, unit 3B"], ["call 718-555-0161, okay?", "call seven one eight five five five zero one six one, okay?"], ["between 10 and noon", "between 10 and noon"], ["at 22-10 Steinway Street", "at 22-10 Steinway Street"], ["at 1180 East 24th Street", "at 1180 East 24th Street"]])
+  for (const n of [1, 3, 50]) test(`speak "${i}" in ${n}s`, () => assert.equal(speak(i, n), o));
+test("digits round trip", () => assert.equal(unsayDigits(`ending in ${sayDigits("0161")}. Is`), "ending in 0161. is"));
+test("AC in December", () => assert.equal(seasonMismatch("no_ac", new Date("2026-12-02T20:00:00Z")), "cooling_in_winter"));
+test("heat in July", () => assert.equal(seasonMismatch("no_heat", jul), "heating_in_summer"));
+test("heat in December", () => assert.equal(seasonMismatch("no_heat", new Date("2026-12-02T20:00:00Z")), null));

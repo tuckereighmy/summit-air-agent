@@ -75,6 +75,19 @@ export function isWinter(now: Date) {
   return month >= 11 || month <= 3;
 }
 
+/** Assumption: hot months are May through September. */
+export function isSummer(now: Date) {
+  const month = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "numeric" }).format(now));
+  return month >= 5 && month <= 9;
+}
+
+/** "My AC's out" in December often means the heat. Returns what to double-check, if anything. */
+export function seasonMismatch(issue: string | null | undefined, now: Date): "cooling_in_winter" | "heating_in_summer" | null {
+  if ((issue === "no_ac" || issue === "weak_ac") && isWinter(now)) return "cooling_in_winter";
+  if ((issue === "no_heat" || issue === "weak_heat") && isSummer(now)) return "heating_in_summer";
+  return null;
+}
+
 export function rateUrgency(input: {
   danger?: Danger | null; issue?: IssueType | null; vulnerable?: boolean | null; now: Date;
 }): { urgency: Urgency; reason: string } {
@@ -111,4 +124,35 @@ export function serviceArea(zip: string): Area {
 export function phoneDigits(value?: string | null) {
   const d = (value ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   return d.length === 10 ? d : null;
+}
+
+// ── Speaking numbers ────────────────────────────────────────────────────
+
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+export const sayDigits = (digits: string) => digits.replace(/\D/g, "").split("").map((d) => WORDS[Number(d)]).join(" ");
+/** "ending in two three five one" back to "ending in 2351", so code can check what was said. */
+export const unsayDigits = (text: string) => text.toLowerCase().replace(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine)(?:[ ,-]+(?:zero|one|two|three|four|five|six|seven|eight|nine)){2,}\b/g, (run) => run.split(/[ ,-]+/).map((w) => WORDS.indexOf(w)).join(""));
+
+/**
+ * Makes the voice read phone numbers, ZIPs and "ending in" digits one at a
+ * time. House numbers are left alone. Works on a stream, one word at a time.
+ */
+export function digitSpeaker(emit: (t: string) => void) {
+  let held = "", recent = "";
+  const word = (w: string) => {
+    const m = w.match(/^(\(?)([\d().-]+?)([.,?!;:]*)$/);
+    const digits = m?.[2].replace(/\D/g, "") ?? "";
+    const afterEnding = /\b(ending|ends|end)\s+(in|with)\s*$/i.test(recent);
+    const spoken = m && ((afterEnding && digits.length >= 2) || digits.length === 10 || digits.length === 11 || (digits.length === 5 && /^\d{5}$/.test(m[2]))) ? sayDigits(digits) + m[3] : w;
+    recent = `${recent} ${w}`.slice(-40);
+    return spoken;
+  };
+  const drain = (final: boolean) => {
+    const parts = held.split(/(\s+)/);
+    held = final ? "" : parts.pop() ?? "";
+    let out = "";
+    for (const x of parts) out += /^\s*$/.test(x) ? x : word(x);
+    if (out) emit(out);
+  };
+  return { push: (t: string) => { held += t; drain(false); }, flush: () => drain(true) };
 }

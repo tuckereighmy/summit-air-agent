@@ -9,12 +9,12 @@ import { phoneDigits } from "./rules";
 export type MemberStatus = "active" | "expired" | "not_member" | "unverified";
 export type CustomerMatch = {
   customerId: string; firstName: string; lastName: string; street: string; unit: string | null;
-  borough: string; zip: string; member: MemberStatus; plan: string | null;
+  borough: string; zip: string; phone: string; member: MemberStatus; plan: string | null;
 };
 
 const toMatch = (r: Record<string, any>): CustomerMatch => ({
   customerId: r.id, firstName: r.first_name, lastName: r.last_name, street: r.street, unit: r.unit,
-  borough: r.borough, zip: r.zip, plan: r.plan,
+  borough: r.borough, zip: r.zip, phone: r.phone, plan: r.plan,
   member: r.expires_on == null ? "not_member" : r.active ? "active" : "expired",
 });
 
@@ -31,6 +31,19 @@ export async function findByName(first: string, last: string, zip: string): Prom
     where lower(c.last_name) = lower(${last}) and c.zip = ${zip} and (lower(c.first_name) = lower(${first}) or ${first} = '')`).map(toMatch);
 }
 
+const streetKey = (t: string) => t.toLowerCase().replace(/\bavenue\b/g, "ave").replace(/\bstreet\b/g, "st").replace(/\bboulevard\b/g, "blvd").replace(/\broad\b/g, "rd").replace(/\bplace\b/g, "pl").replace(/\b(apt|apartment|unit)\b.*$/, "").replace(/(\d)(st|nd|rd|th)\b/g, "$1").replace(/[^a-z0-9]/g, "");
+const unitKey = (t?: string | null) => (t ?? "").toLowerCase().replace(/\b(apt|apartment|unit)\b/g, "").replace(/[^a-z0-9]/g, "");
+
+/** ZIP is optional. Callers always check the name as well. */
+export async function findByAddress(street: string, unit: string | null, zip: string | null): Promise<CustomerMatch[]> {
+  const z = (zip ?? "").replace(/\D/g, ""), number = street.trim().split(/\s+/)[0] ?? "";
+  if (!/\d/.test(number)) return [];
+  const rows = (await sql`select c.*, m.plan, m.expires_on, (m.expires_on >= current_date) as active
+    from servicetitan.customers c left join servicetitan.memberships m on m.customer_id = c.id
+    where (${z} = '' or c.zip = ${z}) and c.street ilike ${`${number}%`}`).map(toMatch);
+  return rows.filter((c) => streetKey(c.street) === streetKey(street) && (!c.unit || !unit || unitKey(c.unit) === unitKey(unit)));
+}
+
 export type Slot = { id: string; label: string; startsAt: string };
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
@@ -40,8 +53,12 @@ const YMD = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
 export function slotLabel(start: Date, end: Date, now = new Date()) {
   const days = Math.round((Date.parse(YMD.format(start)) - Date.parse(YMD.format(now))) / 86_400_000);
   const day = DAY.format(start);
+  const hours = `between ${HOUR.format(start)} and ${HOUR.format(end)}`;
+  // After midnight, "tonight" and "tomorrow" both sound right and mean different things. Say both.
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(start));
+  if (hour < 6) return `${days === 1 ? "overnight tonight" : days === 0 ? "today before dawn" : "overnight"}, early ${day.split(",")[0]} morning, ${hours}`;
   const prefix = days === 0 ? `today, ${day}` : days === 1 ? `tomorrow, ${day}` : day;
-  return `${prefix}, between ${HOUR.format(start)} and ${HOUR.format(end)}`;
+  return `${prefix}, ${hours}`;
 }
 
 export type PartOfDay = "any" | "morning" | "afternoon" | "evening";
