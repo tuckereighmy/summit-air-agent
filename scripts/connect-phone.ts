@@ -45,7 +45,8 @@ async function main() {
   const numbers = await api("GET", "/agents/phone-numbers");
   const n = numbers.data.find((x: any) => x.number === NUMBER);
   if (!n) throw new Error(`${NUMBER} isn't on this account`);
-  if (n.agent && n.agent.id !== id) throw new Error("That number already belongs to another agent. Not touching it.");
+  // Refuse to take the number from another agent unless told which one it is replacing.
+  if (n.agent && n.agent.id !== id && process.env.REPLACE_AGENT !== n.agent.id) throw new Error(`That number belongs to ${n.agent.name} (${n.agent.id}). Set REPLACE_AGENT to replace it.`);
   await api("PATCH", `/agents/phone-numbers/${n.id}`, { agent_id: id });
   await sql`update dashboard.agents set cartesia_agent_id = ${id}, phone = ${NUMBER} where id = 'summit-phone'`;
   const check = await api("GET", "/agents/phone-numbers");

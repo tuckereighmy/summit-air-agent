@@ -91,7 +91,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   const say = (t: string) => { if (!t || escalated) return; if (!firstMs) firstMs = since(); full += t; ev.text(t); };
 
   try {
-    const tools: Record<string, any> = makeTools({ input, call, turn, said, callerPhone, callerIdMatch, now, log, onDanger: (d) => {
+    const tools: Record<string, any> = makeTools({ input, call, turn, said, lastAgent, callerPhone, callerIdMatch, now, log, onDanger: (d) => {
       if (!alreadyWarned) { const line = (full && !/\s$/.test(full) ? " " : "") + DANGER_SCRIPT[d]; say(line); }
       escalated = true;
     } });
@@ -159,7 +159,7 @@ async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, no
 }
 
 function makeTools(c: {
-  input: TurnInput; call: store.CallRow; turn: number; said: string; callerPhone: string | null; callerIdMatch: fsm.CustomerMatch[]; now: Date;
+  input: TurnInput; call: store.CallRow; turn: number; said: string; lastAgent: string; callerPhone: string | null; callerIdMatch: fsm.CustomerMatch[]; now: Date;
   log: (k: string, d: unknown, ms?: number) => void; onDanger: (d: Danger) => void;
 }) {
   const { input, call, turn, said, log, now } = c;
@@ -229,7 +229,7 @@ function makeTools(c: {
     prepare_visit: tool({
       description: "Checks that you have everything and returns the read-back to say. This does NOT book.",
       inputSchema: z.object({
-        slot_id: z.string(), name: z.string(), callback_phone: z.string().describe("Ten digits"), street: z.string().describe("Number and street"),
+        slot_id: z.string(), name: z.string(), callback_phone: z.string().describe("Ten digits, or 'caller_id' if they said the number they're calling from is best"), street: z.string().describe("Number and street"),
         unit: z.string().nullable(), zip: z.string(), property_type: z.enum(["residential", "commercial", "not_asked"]),
         issue_type: z.enum(ISSUE_TYPES), issue: z.string().describe("What a technician should know, one line"),
         system_type: z.string().describe("Such as gas furnace, boiler, central AC, window unit, heat pump, or 'not sure'"),
@@ -243,12 +243,19 @@ function makeTools(c: {
         if (a.property_type === "not_asked") missing.push("whether it's a home or a business");
         if (a.says_member === null && !state.lookup?.customerId) missing.push("whether they're a member");
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) missing.push("whether anyone is at risk");
-        const phone = phoneDigits(a.callback_phone); if (!phone) missing.push("a ten-digit callback number");
+        const phone = a.callback_phone === "caller_id" ? c.callerPhone : phoneDigits(a.callback_phone); if (!phone) missing.push("a ten-digit callback number");
         if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
         if (a.name.trim().length < 2) missing.push("their name");
         if (!a.system_type.trim()) missing.push("the type of system"); if (!a.access_notes.trim()) missing.push("how to get in");
         const area = serviceArea(a.zip); if (area.status !== "in") return { error: "That ZIP isn't confirmed in our area. Check it with find_times." };
         if (missing.length) return { ready: false, still_need: missing };
+        // Don't rely on the model remembering to look up membership.
+        if (!state.lookup?.customerId) {
+          const [first, ...rest] = a.name.trim().toLowerCase().split(/\s+/); const last = rest.at(-1) ?? "";
+          let found = c.callerIdMatch.filter((m) => m.firstName.toLowerCase() === first && (!last || m.lastName.toLowerCase() === last));
+          if (!found.length && last) found = await fsm.findByName(first, last, a.zip.replace(/\D/g, ""));
+          if (found.length === 1) await save({ lookup: { customerId: found[0].customerId, member: found[0].member } });
+        }
         const slot = state.offered?.find((s) => s.id === a.slot_id);
         if (!slot) return { error: "Use a slot_id from find_times." };
         const { urgency } = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now });
@@ -270,6 +277,8 @@ function makeTools(c: {
         if (!p) return { error: "Nothing prepared. Use prepare_visit first." };
         // The read-back and the yes can't happen in the same turn.
         if (turn <= p.turn) return { error: "Say the read-back and wait for the caller to answer." };
+        // Only book what was actually read back. If the agent improvised or the details changed, start over.
+        if (!c.lastAgent.toLowerCase().includes(String(p.visit.street).toLowerCase())) return { error: "Your last line didn't read back the prepared visit. If anything changed, use prepare_visit again, then say its read-back." };
         if (/^\s*(no|nope|wait|hold on|actually|that'?s wrong|not quite)\b/i.test(said) && !/\b(yes|that'?s right|correct)\b/i.test(said)) return { error: "That sounded like a no. Ask what to change, then prepare again." };
         const r = await fsm.bookVisit({ callId: input.callId, ...(p.visit as any) });
         if (!r.ok) { await save({ prepared: null }); return { booked: false, reason: "Someone just took that time.", note: "Apologize, use find_times again and offer another." }; }
