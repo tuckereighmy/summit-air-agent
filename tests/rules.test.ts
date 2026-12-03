@@ -158,3 +158,10 @@ test("says used before, address not on file: still said", () => assert.match(bui
 test("said once, not again", () => assert.doesNotMatch(buildInstructions({ ...ctx, address: "not_on_file", addressSaid: true }), /doesn't look like we have your address/));
 test("fake address is questioned", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", addressCheck: { street: "1503 Creek Road", zip: "11249", real: "no" } }), /not finding that address/));
 test("misheard address is offered back", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", addressCheck: { street: "55 Barry Street", zip: "11249", real: "near", suggest: "55 Berry Street" } }), /is that 55 Berry Street\?/));
+
+// Batch 2 of the phone tests.
+test("area code means ZIP", () => assert.equal(heardZip("Hey, my heat's out. Um, I'm in 18015 area code."), "18015"));
+test("my area code is", () => assert.equal(heardZip("my area code is 11249"), "11249"));
+test("priority is said once", () => assert.match(buildInstructions({ ...ctx, urgency: "priority", urgencyReason: "No heat in winter", prioritySaid: true }), /Don't say it again/));
+test("returning customer is recognized by name and ZIP", () => assert.match(buildInstructions({ ...ctx, maybeKnown: true }), /we may have you on file/));
+test("name comes before the address", () => { const p = buildInstructions({ ...ctx }); assert.ok(p.indexOf("first and last name") < p.indexOf("Street address and unit")); });

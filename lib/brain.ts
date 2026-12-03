@@ -122,6 +122,15 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   }
   // Is this an address we've been to, and is it a real one? Checked once per address, as soon as the notes have it.
   if (call.facts.street && !call.state.danger && !call.state.lookup?.customerId) await lookUpAddress(call, String(call.facts.street), call.facts.unit ?? null, call.facts.zip ? String(call.facts.zip) : null, log);
+  // Name and ZIP are asked first. If a customer with that name is on file in that ZIP, Casey can say so before the address.
+  const earlyZip = (heardZip(said) ?? (call.facts.zip ? String(call.facts.zip) : "")).replace(/\D/g, ""), who = String(call.facts.account_name ?? call.facts.name ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (who.length >= 2 && earlyZip.length === 5 && !call.state.danger && !call.state.lookup?.customerId) {
+    const key = `${who[0]}|${who.at(-1)}|${earlyZip}`;
+    if (call.state.maybe?.key !== key) {
+      const known = await fsm.findByName(who[0], who.at(-1)!, earlyZip).then((m) => m.length > 0).catch(() => null);
+      if (known !== null) { call.state.maybe = { key, known }; await store.patchState(callId, { maybe: call.state.maybe }); if (known) log("rule", { rule: "May be a customer", because: "A customer with this name is on file in that ZIP" }); }
+    }
+  }
   const dbMs = since();
   if (said) log("heard", { text: said });
   // The agent's own greeting, heard back through a speakerphone. Don't answer it as if the caller said it.
@@ -176,6 +185,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)), accessOnFile: !!call.state.lookup.access, history: call.state.lookup.history } : null,
     offered: call.state.offered ?? [],
     callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : "not_on_file") : null,
+    maybeKnown: !!call.state.maybe?.known, prioritySaid: messages.some((m) => m.role === "assistant" && /\bpriority\b/i.test(m.content)),
     addressSaid: messages.some((m) => m.role === "assistant" && /\bon file\b|been out to your home/i.test(m.content)),
     addressCheck: pendingAddressCheck(call.state.address, messages, call.facts.zip ? String(call.facts.zip) : ""), askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
     prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
@@ -517,7 +527,6 @@ export function makeTools(c: {
         if (a.unit && /\b(street|st|avenue|ave|road|rd|boulevard|blvd|place|pl|drive|dr|lane|ln|court|ct|parkway|terrace)\b\.?$/i.test(a.unit.trim())) { a.street = `${a.street.replace(/[,\s]+$/, "")} ${a.unit.trim()}`; a.unit = null; }
         if (a.property_type === "commercial") return { error: "Summit Air only serves homes. Don't book. Explain kindly." };
         if (a.property_type === "not_asked") missing.push("whether it's a home or a business");
-        if (a.says_member === null && !state.lookup && !state.address?.onFile) missing.push("whether they've used Summit Air before");
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) missing.push("whether anyone is at risk");
         // Whose account is this, really? Check again with the details being booked, so one person's account can't carry another's visit.
         const acct = state.lookup, acctName = (a.account_name ?? a.name) as string;
@@ -528,7 +537,10 @@ export function makeTools(c: {
           else if (acct?.customerId) await save({ lookup: { customerId: null, member: "unverified", phone: null } });
         }
         if (a.callback_phone === "on_file" && !state.lookup?.phone) return { error: "There's no number on file for this name and address. Ask for a callback number." };
-        const phone = a.callback_phone === "caller_id" ? c.callerPhone : a.callback_phone === "on_file" ? phoneDigits(state.lookup?.phone) : phoneDigits(a.callback_phone); if (!phone) missing.push("a ten-digit callback number");
+        // "Use mine" often arrives as the last four digits, or in words. If it points at the number they're calling from, that's the number.
+        const given = String(a.callback_phone ?? ""), tail = given.replace(/\D/g, "");
+        const theirs = !!c.callerPhone && (given === "caller_id" || /caller|calling|same|mine|this (?:one|number)/i.test(given) || (tail.length >= 2 && tail.length < 10 && c.callerPhone.endsWith(tail)));
+        const phone = theirs ? c.callerPhone : given === "on_file" ? phoneDigits(state.lookup?.phone) : phoneDigits(given); if (!phone) missing.push("a ten-digit callback number");
         if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
         // The AI can fill in "not sure" without asking. Check the conversation itself.
         const all = (role: string) => input.messages.filter((m) => m.role === role && !isQuietNote(m.content)).map((m) => m.content).join("\n");

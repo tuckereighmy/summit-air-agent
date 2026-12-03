@@ -191,8 +191,8 @@ export function serviceArea(zip: string): Area {
 export function heardZip(said: string): string | null {
   const t = unsayDigits(said).replace(/\b\d(?:[ ,-]+\d){4}\b/g, (run) => run.replace(/\D/g, ""));
   if (/\b(house|building|street) number\b/i.test(t) && !/\bzip\b/i.test(t)) return null;
-  const found = [...t.matchAll(/(?<![\d-])(\d{5})(?![\d-])(?=\s*(?:[.,!?;]|$|is (?:my|the|our) zip|zip\b))/gi)];
-  return found.at(-1)?.[1] ?? t.match(/\bzip(?: code)?(?: is|'s|:)?\s+(\d{5})(?!\d)/i)?.[1] ?? null;
+  const found = [...t.matchAll(/(?<![\d-])(\d{5})(?![\d-])(?=\s*(?:[.,!?;]|$|is (?:my|the|our) (?:zip|area code)|zip\b|area code\b|postal code\b))/gi)];
+  return found.at(-1)?.[1] ?? t.match(/\b(?:zip|area code|postal code)(?: code)?(?: is|'s|:)?\s+(\d{5})(?!\d)/i)?.[1] ?? null;
 }
 
 export function phoneDigits(value?: string | null) {
