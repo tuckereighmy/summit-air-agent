@@ -44,6 +44,23 @@ export async function findByAddress(street: string, unit: string | null, zip: st
   return rows.filter((c) => streetKey(c.street) === streetKey(street) && (!c.unit || !unit || unitKey(c.unit) === unitKey(unit)));
 }
 
+export type History = { last: { when: string; daysAgo: number; work: string; system: string | null; technician: string | null } | null; upcoming: { id: string; label: string; issue: string } | null };
+
+/** What we did before, and what's already booked. Only ever used after the caller is matched. */
+export async function history(customerId: string, callId: string): Promise<History> {
+  const [past, next] = await Promise.all([
+    sql`select *, (current_date - visited_on) as days from servicetitan.past_visits where customer_id = ${customerId} order by visited_on desc limit 1`,
+    sql`select v.id, v.issue, s.starts_at, s.ends_at from servicetitan.visits v join servicetitan.time_slots s on s.id = v.slot_id
+      where v.customer_id = ${customerId} and v.call_id <> ${callId} and s.ends_at > now() and (v.call_id like 'test-%') = (${callId} like 'test-%')
+        -- Practice callers share names, so they only see visits from their own scenario.
+        and (${callId} not like 'test-%' or split_part(v.call_id, '-', 2) = 'upcoming' and ${callId} like 'test-upcoming%') order by s.starts_at limit 1`,
+  ]);
+  return {
+    last: past[0] ? { when: new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(past[0].visited_on)), daysAgo: Number(past[0].days), work: past[0].work, system: past[0].system, technician: past[0].technician } : null,
+    upcoming: next[0] ? { id: next[0].id, label: slotLabel(new Date(next[0].starts_at), new Date(next[0].ends_at)), issue: next[0].issue } : null,
+  };
+}
+
 export type Slot = { id: string; label: string; startsAt: string };
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });

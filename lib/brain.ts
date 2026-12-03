@@ -100,7 +100,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   if (!call.state.lookup?.customerId && !call.state.danger && call.facts.name && call.facts.street) {
     const found = await matchAccount(String(call.facts.account_name ?? call.facts.name), String(call.facts.street), call.facts.unit ?? null, call.facts.zip ?? null).catch(() => null);
     if (found) {
-      call.state.lookup = asLookup(found);
+      call.state.lookup = await asLookup(found, callId);
       await store.patchState(callId, { lookup: call.state.lookup });
       log("rule", { rule: "Account found", because: "First name, last name, street, and ZIP or unit all match a customer on file" });
     }
@@ -130,7 +130,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   const instructions = buildInstructions({
     now, callerPhone, callerIdMatch, facts: call.facts, urgency: call.urgency, urgencyReason: call.urgency_reason,
     visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
-    account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)) } : null,
+    account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)), history: call.state.lookup.history } : null,
     offered: call.state.offered ?? [],
     callback: call.state.callback ?? null, spanish, askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
     prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
@@ -218,7 +218,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       }
     }
     if (finished) pendingEnd = null;
-    if (pendingEnd && pendingEnd.name !== "end_call" && !escalated) ev.toolCall(pendingEnd.name, pendingEnd.args);
+    if (pendingEnd && pendingEnd.name !== "end_call" && !escalated) { ev.toolCall(pendingEnd.name, pendingEnd.args); log("phone", { action: pendingEnd.name }); }
     else if (pendingEnd && !escalated) {
       // Never hang up without a goodbye.
       if (st.danger) { if (!full.trim()) { say(spanish ? "Por favor, cuelgue y llame al nueve once ahora mismo." : "Please hang up and call nine one one right now."); out.flush(); } }
@@ -239,7 +239,12 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
 }
 
 type Account = fsm.CustomerMatch;
-const asLookup = (m: Account) => ({ customerId: m.customerId, member: m.member, phone: m.phone, first: m.firstName, last: m.lastName, street: m.street });
+const asLookup = async (m: Account, callId: string) => ({ history: await fsm.history(m.customerId, callId).catch(() => undefined), customerId: m.customerId, member: m.member, phone: m.phone, first: m.firstName, last: m.lastName, street: m.street });
+
+const describeHistory = (h?: fsm.History) => ({
+  last_visit: h?.last ? `${h.last.when}: ${h.last.work}, ${h.last.system}` : undefined,
+  upcoming_visit: h?.upcoming ? `${h.upcoming.label}: ${h.upcoming.issue}` : undefined,
+});
 
 /** Enough to trust that a caller is this customer: full name, street, and the ZIP or unit. */
 async function matchAccount(name: string, street: string, unit: string | null, zip: string | null): Promise<Account | null> {
@@ -361,8 +366,8 @@ function makeTools(c: {
         const byPhone = c.callerIdMatch.filter((m) => m.firstName.toLowerCase() === first && m.lastName.toLowerCase() === last);
         const m = byPhone.length === 1 ? byPhone[0] : a.street ? await matchAccount(`${first} ${last}`, a.street, a.unit, a.zip) : null;
         if (m) {
-          await save({ lookup: asLookup(m) });
-          return { found: true, number_on_file_ending: sayDigits(m.phone.slice(-4)), note: "Offer to use the number on file. Don't read back anything else, including their membership." };
+          await save({ lookup: await asLookup(m, input.callId) });
+          return { found: true, number_on_file_ending: sayDigits(m.phone.slice(-4)), history: undefined, ...describeHistory(state.lookup?.history), note: "Offer to use the number on file. Mention the last visit or upcoming visit once. Share nothing else." };
         }
         const enough = !!a.street && (!!a.zip || !!a.unit);
         if (enough) await save({ lookup: { customerId: null, member: "unverified", phone: null }, lookupMisses: (state.lookupMisses ?? 0) + 1 });
@@ -429,7 +434,7 @@ function makeTools(c: {
         const stillThem = acct?.customerId && acct.first && acct.last && acct.street && acctName.trim().toLowerCase().split(/\s+/)[0] === acct.first.toLowerCase() && acctName.trim().toLowerCase().endsWith(acct.last.toLowerCase()) && fsm.streetKey(a.street) === fsm.streetKey(acct.street);
         if (!stillThem) {
           const m = await matchAccount(acctName, a.street, a.unit, a.zip);
-          if (m) await save({ lookup: asLookup(m) });
+          if (m) await save({ lookup: await asLookup(m, input.callId) });
           else if (acct?.customerId) await save({ lookup: { customerId: null, member: "unverified", phone: null } });
         }
         if (a.callback_phone === "on_file" && !state.lookup?.phone) return { error: "There's no number on file for this name and address. Ask for a callback number." };
@@ -437,7 +442,7 @@ function makeTools(c: {
         if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
         // The AI can fill in "not sure" without asking. Check the conversation itself.
         const all = (role: string) => input.messages.filter((m) => m.role === role && !isQuietNote(m.content)).map((m) => m.content).join("\n");
-        missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId, access: a.access_notes }));
+        missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId, systemOnFile: !!state.lookup?.history?.last?.system, access: a.access_notes }));
         // The technician needs the caller's name, not the account holder's.
         const own = String(call.facts.name ?? ""), ownFirst = own.trim().split(/\s+/)[0]?.toLowerCase(), givenFirst = a.name.trim().split(/\s+/)[0]?.toLowerCase();
         if (ownFirst && givenFirst && ownFirst !== givenFirst && state.lookup?.first?.toLowerCase() === givenFirst) return { error: `The caller's own name is ${own}. Put that in name, and the account holder in account_name.` };
@@ -498,8 +503,8 @@ function makeTools(c: {
     }),
 
     create_callback: tool({
-      description: "Asks the office to call the caller back. Use when they want a person, are upset, are on a county line, when there are no times, to change a booking, after a system failure, or for safety follow-up.",
-      inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "no_times", "change_booking", "system_failure", "commercial", "safety", "spanish", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
+      description: "Asks the office to call the caller back. Use when they want a person, are upset, are on a county line, when there are no times, to change or cancel a booking, about billing, a late technician or a complaint, after a system failure, or for safety follow-up.",
+      inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "no_times", "change_booking", "system_failure", "commercial", "safety", "spanish", "billing", "running_late", "complaint", "cancel", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
       execute: run("create_callback", async (a: any) => {
         const number = phoneDigits(a.phone) ?? phoneDigits(state.lookup?.phone) ?? c.callerPhone;
         if (!number && a.reason !== "safety" && a.reason !== "commercial") return { created: false, error: "We don't have a number to call. Ask for their name and best number, then try again." };

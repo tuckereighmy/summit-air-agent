@@ -31,7 +31,10 @@ export async function POST(request: Request) {
   const messages: Msg[] = body.messages
     .filter((m: any) => (m.role === "user" || m.role === "assistant") && textOf(m.content).trim())
     .map((m: any) => ({ role: m.role, content: textOf(m.content) }));
-  const passThrough: PassThroughTool[] = body.tool_choice === "none" ? [] : (body.tools ?? []).map((t: any) => t.function).filter(Boolean);
+  // Phone tools (like a language switch) already used since the caller last spoke. Offering one again makes the AI use it forever.
+  const lastUser = body.messages.map((m: any) => m.role).lastIndexOf("user");
+  const alreadyUsed = new Set(body.messages.slice(lastUser + 1).flatMap((m: any) => (m.tool_calls ?? []).map((t: any) => t.function?.name)));
+  const passThrough: PassThroughTool[] = body.tool_choice === "none" ? [] : (body.tools ?? []).map((t: any) => t.function).filter((f: any) => f && !alreadyUsed.has(f.name));
 
   const id = `chatcmpl-${Date.now()}`;
   const encoder = new TextEncoder();

@@ -26,6 +26,8 @@ async function main() {
     await db.query(`insert into servicetitan.customers (id,first_name,last_name,phone,street,unit,borough,zip) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (id) do nothing`, c);
   for (const m of [["m1", "c1", "Summit Care", "2027-08-31"], ["m2", "c3", "Summit Care", "2027-03-15"], ["m3", "c5", "Summit Care", "2027-05-01"], ["m4", "c8", "Summit Care", "2027-11-20"], ["m5", "c4", "Summit Care", "2026-06-30"] /* expired */])
     await db.query(`insert into servicetitan.memberships (id,customer_id,plan,expires_on) values ($1,$2,$3,$4) on conflict (id) do nothing`, m);
+  for (const v of [["p1","c1","2026-10-14","yearly boiler tune-up","gas boiler","Luis R."],["p2","c1","2025-12-20","replaced a boiler pump","gas boiler","Luis R."],["p3","c3","2026-11-18","fixed a noisy furnace","gas furnace","Dana P."],["p4","c5","2026-04-30","AC tune-up","central AC and gas furnace","Luis R."],["p5","c8","2026-11-24","no-heat repair","gas furnace","Kevin M."]])
+    await db.query(`insert into servicetitan.past_visits (id,customer_id,visited_on,work,system,technician) values ($1,$2,$3,$4,$5,$6) on conflict (id) do nothing`, v);
   const techs: [string, string, string[], boolean][] = [
     ["t1", "Luis R.", ["Brooklyn"], false], ["t2", "Dana P.", ["Manhattan"], false], ["t3", "Sam O.", ["Queens"], false],
     ["t4", "Kevin M.", ["Brooklyn", "Manhattan"], false], ["t5", "On-call tech", ["Brooklyn", "Manhattan", "Queens"], true]];

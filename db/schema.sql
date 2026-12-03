@@ -69,3 +69,8 @@ create table if not exists dashboard.alerts (
 alter table servicetitan.visits add column if not exists started text;
 alter table dashboard.alerts drop constraint if exists alerts_status_check;
 alter table dashboard.alerts add constraint alerts_status_check check (status in ('new','off','calling','accepted','declined','no_answer','failed','capped','cancelled'));
+
+-- What Summit Air did before, so Casey can recognize returning customers.
+create table if not exists servicetitan.past_visits (
+  id text primary key, customer_id text not null references servicetitan.customers(id),
+  visited_on date not null, work text not null, system text, technician text);

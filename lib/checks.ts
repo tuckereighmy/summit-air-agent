@@ -27,11 +27,11 @@ export const promisesNote = (t: string) => /\bi(?:'ll| will) (?:note|make a note
 const QUESTIONS: { need: string; asked: RegExp; offered: RegExp; when?: (c: AskContext) => boolean }[] = [
   { need: "whether it's a home or a business", asked: /\b(?:home|house|apartment)\b[^.?!]*\b(?:business|office|commercial)\b|\bbusiness\b[^.?!]*\bhome\b/i, offered: /\b(?:my|our|the|a|it's a|it's my) (?:own )?(?:home|house|apartment|condo|townhouse|brownstone)\b|\bat home\b/i },
   { need: "whether anyone is elderly, very young, or has a medical condition", asked: /\b(?:elderly|medical|young|older)\b/i, offered: /\b(?:elderly|medical|mother|father|mom|dad|grand\w+|baby|newborn|infant|years? old|copd|asthma|pregnant|healthy)\b/i, when: (c) => c.issue === "no_heat" || c.issue === "no_ac" },
-  { need: "what kind of system it is", asked: /\b(?:kind|type|what|which)\b[^.?!]{0,30}\b(?:system|furnace|boiler|unit|heat(?:ing)?|equipment)\b/i, offered: /\b(?:furnace|boiler|heat pump|mini[- ]?split|central air|window unit|radiators?|steam|baseboard)\b/i },
+  { need: "what kind of system it is", asked: /\b(?:kind|type|what|which)\b[^.?!]{0,30}\b(?:system|furnace|boiler|unit|heat(?:ing)?|equipment)\b/i, offered: /\b(?:furnace|boiler|heat pump|mini[- ]?split|central air|window unit|radiators?|steam|baseboard)\b/i, when: (c) => !c.systemOnFile },
   { need: "how the technician gets in, and any pets", asked: /\b(?:get(?:ting)? in|access|buzzer|gate|pets?|entry|doorman)\b/i, offered: /\b(?:buzzer|buzz|gate|doorman|dog|cat|pets?|ring|lockbox|access)\b/i },
   { need: "whether they're a member", asked: /\bmember(?:ship)?\b|\bused (?:us|summit)/i, offered: /\bmember(?:ship)?\b|\bused you\b|\bcustomer\b/i, when: (c) => !c.accountFound },
 ];
-type AskContext = { agent: string; caller: string; issue: string; accountFound: boolean; access: string };
+type AskContext = { agent: string; caller: string; issue: string; accountFound: boolean; systemOnFile?: boolean; access: string };
 
 /** The AI can write "not sure" without asking. This checks the conversation itself. */
 export function neverAsked(raw: AskContext): string[] {

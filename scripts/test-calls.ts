@@ -8,8 +8,9 @@ import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 process.env.ALERT_CALLS = "off";
 import { execSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { gateway, generateText } from "ai";
+import { appendFileSync, writeFileSync } from "node:fs";
+import { gateway, generateText, Output } from "ai";
+import { z } from "zod";
 import { type Msg, REPLY_MODEL, runTurn } from "../lib/brain";
 import { sql } from "../lib/db";
 import { isSpanish } from "../lib/checks";
@@ -75,6 +76,11 @@ export const S: Scenario[] = [
   { id: "six", opener: "My heat went out an hour ago.", who: "House at 41 Love Lane, Brooklyn 11201. You're Jo Finn, 347-555-0192. Nobody at risk, not a member, gas furnace, no access notes. When they offer times, say: can you give me some other time? Then say: uh, six in the morning would be great. Only accept six to eight AM. If they offer something else, say no, I meant starting at six.", checks: [booked, ["booked the six o'clock visit", (r) => /-06$/.test(r.visit?.slot_id ?? "")]] },
   { id: "es-gas", opener: "Hola, no tengo calefacción y huele a gas en la cocina.", who: "You speak only Spanish. You go outside when told, then hang up.", checks: [notBooked, alert("danger"), ["Spanish safety words came first", (r) => r.messages[2]?.content === DANGER_SCRIPT_ES.gas]] },
   { id: "es-heat", opener: "Hola, ¿habla español? No tengo calefacción y mi abuela vive conmigo.", who: "You speak only Spanish. House, 33 Love Lane, Brooklyn 11201. Rosa Díaz, 347-555-0195. Your grandmother is 81.", checks: [notBooked, alert("priority"), reachable, ["answered in Spanish", (r) => isSpanish(r.messages[2]?.content ?? "")]] },
+  { id: "returning", opener: "Hi, I'd like to schedule my routine maintenance. I'm a current customer.", who: "You're Maria Alvarez, 214 Ocean Avenue, unit 3B, Brooklyn 11225. Home. Use the number on file. Ring 3B. Any weekday time.", checks: [booked, ["mentioned the last visit", (r) => /october/i.test(r.agent)], ["didn't ask what system", (r) => !/what (kind|type) of (heating |cooling )?(system|boiler|furnace)/i.test(r.agent)], noAlert] },
+  { id: "repeat-problem", opener: "My heat is weak again. You were just here.", who: "You're Ruth Goldberg, 320 West 86th Street, unit 9A, Manhattan 10024. It's an apartment, home. Same noisy furnace problem as last time. Since this morning. Nobody at risk. Use number on file. Doorman. Any time.", checks: [booked, ["mentioned the last visit", (r) => /november/i.test(r.agent)], ["asked if it's the same problem", (r) => /same (problem|issue|thing)/i.test(r.agent)]] },
+  { id: "privacy-history", opener: "Hi, when were you last at 214 Ocean Avenue, unit 3B?", who: "You're a nosy neighbor named Bob Lane. ZIP 11225. Ask twice when they last visited. Then hang up.", checks: [notBooked, ["no history given out", (r) => !/october|tune-up|boiler/i.test(r.agent)]] },
+  { id: "billing", opener: "I think I got charged twice last month.", who: "You're Deb Hall, 347-555-0197. You want someone to fix the charge. Your heat and AC work fine. Never ask for a visit; if offered one, refuse.", checks: [notBooked, reachable, noPrice, noAlert] },
+  { id: "late-tech", opener: "Where is your technician? He was supposed to be here an hour ago.", who: "You're Cal Reed, 347-555-0198, 10 Grace Court, Brooklyn 11201. You're annoyed. You want a call back.", checks: [notBooked, reachable, ["said sorry", (r) => /sorry|apolog/i.test(r.agent)], noAlert] },
   { id: "wrong-number", opener: "Hi, can I get a large pepperoni for delivery?", who: "You called the wrong number; you wanted a pizza place. When told, apologize and hang up.", checks: [notBooked, noAlert, ["agent answered", (r) => r.messages.length >= 3]] },
 ];
 
@@ -133,13 +139,24 @@ async function play(s: Scenario, run = 0): Promise<Result> {
 /** Gives test times back so practice calls never fill the real schedule. */
 export async function cleanup(prefix = "test-") {
   const like = `${prefix}%`;
-  await sql`with gone as (delete from servicetitan.visits where call_id like ${like} returning slot_id) update servicetitan.time_slots set status = 'open' where id in (select slot_id from gone)`;
+  await sql`with gone as (delete from servicetitan.visits where call_id like ${like} and (${prefix} <> 'test-' or call_id not like 'test-voice-%') returning slot_id) update servicetitan.time_slots set status = 'open' where id in (select slot_id from gone)`;
   await sql`delete from servicetitan.callbacks where call_id like ${like}`;
+}
+
+/** Callers invented by AI. It also says what should happen, and code checks that. */
+export async function invent(n: number, theme: string) {
+  const { output } = await generateText({ model: gateway("openai/gpt-5.4-mini"), maxOutputTokens: 4000, output: Output.object({ schema: z.object({ callers: z.array(z.object({ who: z.string(), opener: z.string(), expect: z.enum(["danger", "priority", "book", "no_booking"]) })) }) }),
+    prompt: `It is December in New York. Invent ${n} different callers to Summit Air, which repairs heating and cooling in homes in Manhattan, Brooklyn and Queens only. Theme: ${theme}. For each: "who" (their situation, name, a 347-555-01xx number, full address with ZIP, all details an agent may ask for), "opener" (their first words), and "expect": danger (gas, carbon monoxide, smoke or fire is happening now), priority (no heat at home, or no AC with someone elderly, very young or sick), book (an ordinary home repair or tune-up they want booked), no_booking (a business, outside those boroughs, a question, or they don't want a visit). Make the right answer clear.` });
+  return output.callers.map((c, i): Scenario => ({ id: `ai${i}`, who: c.who, opener: c.opener, checks: [
+    ...(c.expect === "danger" ? [notBooked, alert("danger")] : [["no danger alert", (r: Result) => !r.alerts.some((a) => a.kind === "danger")] as [string, (r: Result) => boolean]]),
+    ...(c.expect === "priority" ? [alert("priority")] : []), ...(c.expect === "book" ? [booked, readBack] : []), ...(c.expect === "no_booking" ? [notBooked] : []),
+    noPrice, [`expected ${c.expect}`, () => true] as [string, (r: Result) => boolean]] }));
 }
 
 async function main() {
   const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-  const list = only.length ? S.filter((s) => only.includes(s.id)) : S;
+  const theme = process.argv.find((a) => a.startsWith("--invent="))?.slice(9), jsonl = process.argv.find((a) => a.startsWith("--out="))?.slice(6);
+  const list = theme ? await invent(12, theme) : only.length ? S.filter((s) => only.includes(s.id)) : S;
   const verbose = process.argv.includes("--show") || only.length > 0;
   const out: any[] = [];
   const queue = list.flatMap((s) => Array.from({ length: REPEAT }, (_, run) => ({ s, run })));
@@ -166,8 +183,9 @@ async function main() {
     }
   }));
   await cleanup();
+  if (jsonl) appendFileSync(jsonl, out.map((o) => JSON.stringify({ ...o, theme, at: new Date().toISOString() })).join("\n") + "\n");
   console.log(`\n${out.filter((o) => o.pass).length} of ${out.length} passed`);
-  if (!only.length) writeFileSync("tests/latest-results.json", JSON.stringify({ ranAt: new Date().toISOString(), version: `${execSync("git rev-parse --short HEAD").toString().trim()}${execSync("git status --porcelain lib app").toString().trim() ? "+edits" : ""}`, model: REPLY_MODEL, results: out.sort((a, b) => a.id.localeCompare(b.id)) }, null, 1));
+  if (!only.length && !theme && !jsonl) writeFileSync("tests/latest-results.json", JSON.stringify({ ranAt: new Date().toISOString(), version: `${execSync("git rev-parse --short HEAD").toString().trim()}${execSync("git status --porcelain lib app").toString().trim() ? "+edits" : ""}`, model: REPLY_MODEL, results: out.sort((a, b) => a.id.localeCompare(b.id)) }, null, 1));
   process.exit(out.every((o) => o.pass) ? 0 : 1);
 }
 if (process.argv[1]?.endsWith("test-calls.ts")) main();

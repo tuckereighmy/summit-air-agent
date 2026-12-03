@@ -5,7 +5,7 @@ import { sql } from "./db";
 export type CallState = {
   danger?: "gas" | "carbon_monoxide" | "fire" | null;
   offered?: { id: string; label: string; borough: string; priority: boolean }[];
-  lookup?: { customerId: string | null; member: string; phone?: string | null; first?: string; last?: string; street?: string } | null;
+  lookup?: { customerId: string | null; member: string; phone?: string | null; first?: string; last?: string; street?: string; history?: import("./servicetitan").History } | null;
   lookupMisses?: number;
   callback?: string | null;
   prepared?: { turn: number; readBack: string; visit: Record<string, any> } | null;
