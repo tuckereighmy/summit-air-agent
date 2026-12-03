@@ -11,7 +11,8 @@ import { gateway, generateText, isStepCount, jsonSchema, Output, streamText, too
 import { z } from "zod";
 import { fireAlert } from "./alerts";
 import { buildInstructions } from "./prompt";
-import { clearYes, DANGER_SCRIPT, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, serviceArea, type Danger, unsayDigits } from "./rules";
+import { claimsBooked, claimsChanged, inSpanish, isQuietNote, neverAsked, promisesCallback, promisesNote, wantsChange } from "./checks";
+import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
 import { sql } from "./db";
 import * as fsm from "./servicetitan";
 import * as store from "./store";
@@ -30,7 +31,7 @@ export type TurnInput = {
 export type TurnEvents = { text: (t: string) => void; toolCall: (name: string, args: unknown) => void; done?: () => void };
 
 export const VERSION = `${(process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7)}-${createHash("sha1")
-  .update(buildInstructions.toString() + buildInstructions({ now: new Date(0), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null, callback: null, offered: [], prepared: null }))
+  .update(buildInstructions.toString() + buildInstructions({ now: new Date(0), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null, callback: null, askHome: false, offered: [], prepared: null }))
   .digest("hex").slice(0, 5)}`;
 
 const notesSchema = z.object({
@@ -40,15 +41,12 @@ const notesSchema = z.object({
   property_type: z.enum(["residential", "commercial"]).nullable(),
   someone_at_risk: z.boolean().nullable().describe("true if anyone at the home is elderly, an infant or very young, pregnant, or has a medical condition. false only if the caller said nobody is. null if not discussed."),
   who_is_at_risk: z.string().nullable(),
-  name: z.string().nullable(), callback_phone: z.string().nullable(),
+  name: z.string().nullable().describe("The caller's own name, not the name on the account if that's someone else"), account_name: z.string().nullable().describe("Full name on the account, only if it's someone else"), callback_phone: z.string().nullable(),
   street: z.string().nullable(), unit: z.string().nullable(), zip: z.string().nullable(),
   says_member: z.boolean().nullable(), renter: z.boolean().nullable(),
   system: z.string().nullable(), access: z.string().nullable(),
 });
 const NOTES_PROMPT = `You take notes for an HVAC dispatcher from a live phone call. Fill in only what the caller said or clearly confirmed. Use null for anything not said. Never guess. issue_type: no_heat and no_ac mean it isn't working at all; weak_heat and weak_ac mean it runs but poorly. Judge by the effect: a dead thermostat or a leak that leaves them without heat is no_heat; maintenance is a routine tune-up with nothing broken. If the caller corrects themselves (said AC, meant heat), use the correction. An apartment or house is residential. A store, office, restaurant, or a landlord's whole building is commercial. Judge risk by meaning, not just exact words: "my mom's eighty two", "my wife has COPD", "we have a newborn" are all true.`;
-
-/** Cartesia's silence prompts, not anything a caller said. */
-export const isQuietNote = (t: string) => /do not mention this instruction/i.test(t) || /^the (user|caller) has gone quiet/i.test(t.trim());
 
 const MAX_CALLER_TURNS = 60;
 
@@ -68,9 +66,11 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
 
   // ── 1. Safety first. No database and no AI needed to say this. ──
   const danger = detectDanger(said, lastAgent);
-  const alreadyWarned = messages.some((m) => m.role === "assistant" && Object.values(DANGER_SCRIPT).some((s) => m.content.includes(s.slice(0, 60))));
+  const spanish = inSpanish(spoken.map((m) => m.content));
+  const SAFETY_WORDS = spanish ? DANGER_SCRIPT_ES : DANGER_SCRIPT;
+  const alreadyWarned = messages.some((m) => m.role === "assistant" && ALL_SAFETY_SCRIPTS.some((s) => m.content.includes(s.slice(0, 60))));
   if (danger && !alreadyWarned) {
-    ev.text(DANGER_SCRIPT[danger]);
+    ev.text(SAFETY_WORDS[danger]);
     const spokenMs = since();
     ev.done?.();
     try {
@@ -78,7 +78,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       log("heard", { text: said });
       await markDanger(callId, danger, said, input);
       log("rule", { rule: `Safety: ${danger}`, because: said });
-      log("said", { text: DANGER_SCRIPT[danger], scripted: true }, spokenMs);
+      log("said", { text: SAFETY_WORDS[danger], scripted: true }, spokenMs);
     } catch (e) { console.error("danger record failed", e); }
     await Promise.all([...logs, ...(input.pending ?? [])]);
     return;
@@ -98,7 +98,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   ]);
   // Find their account ourselves once we have a name and an address that agree. The model doesn't have to remember to.
   if (!call.state.lookup?.customerId && !call.state.danger && call.facts.name && call.facts.street) {
-    const found = await matchAccount(String(call.facts.name), String(call.facts.street), call.facts.unit ?? null, call.facts.zip ?? null).catch(() => null);
+    const found = await matchAccount(String(call.facts.account_name ?? call.facts.name), String(call.facts.street), call.facts.unit ?? null, call.facts.zip ?? null).catch(() => null);
     if (found) {
       call.state.lookup = asLookup(found);
       await store.patchState(callId, { lookup: call.state.lookup });
@@ -109,15 +109,15 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   if (said) log("heard", { text: said });
   // The safety words were said, but the record didn't save (or the AI said them). Save it now.
   if ((danger || alreadyWarned) && !call.state.danger) {
-    const kind = danger ?? (Object.keys(DANGER_SCRIPT) as Danger[]).find((k) => messages.some((m) => m.role === "assistant" && m.content.includes(DANGER_SCRIPT[k].slice(0, 60)))) ?? "gas";
+    const kind = danger ?? messages.map((m) => (m.role === "assistant" ? scriptKind(m.content) : null)).find(Boolean) ?? "gas";
     await markDanger(callId, kind, said || "said earlier in the call", input).catch((e) => log("error", { where: "danger", message: String(e?.message ?? e).slice(0, 200) }));
     call.state.danger = kind;
   }
   // They talked over the safety words, so they may not have heard them. Say them again, up to three times.
-  const started = call.state.danger ? messages.filter((m) => m.role === "assistant" && m.content.includes("Okay, stop for a second")).length : 0;
+  const started = call.state.danger ? messages.filter((m) => m.role === "assistant" && /^(Okay, stop for a second|Espere un momento)/.test(m.content.trim())).length : 0;
   if (call.state.danger && !alreadyWarned && started < 3) {
-    ev.text(DANGER_SCRIPT[call.state.danger]); ev.done?.();
-    log("said", { text: DANGER_SCRIPT[call.state.danger], scripted: true }, since());
+    ev.text(SAFETY_WORDS[call.state.danger]); ev.done?.();
+    log("said", { text: SAFETY_WORDS[call.state.danger], scripted: true }, since());
     await Promise.all([...logs, ...(input.pending ?? [])]);
     return;
   }
@@ -132,20 +132,27 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
     account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)) } : null,
     offered: call.state.offered ?? [],
-    callback: call.state.callback ?? null,
+    callback: call.state.callback ?? null, spanish, askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
     prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
   });
+  // If they talked over "you're booked", Cartesia drops that reply and they never hear it. Say it before anything else.
+  const bookedLabel = call.state.visitId ? (call.state.prepared?.visit.label as string | undefined) : undefined;
+  const missedConfirmation = !!bookedLabel && !quiet && !call.state.danger && !messages.some((m) => m.role === "assistant" && claimsBooked(m.content));
   let full = "", firstMs = 0, escalated = false, finished = false;
   const out = digitSpeaker((t) => { if (!firstMs) firstMs = since(); full += t; ev.text(t); });
   const say = (t: string) => { if (t && !escalated && !finished) out.push(t); };
 
+  if (missedConfirmation) { say(`Just so you know, your visit is booked for ${bookedLabel}. `); log("rule", { rule: "Repeated the booking", because: "The caller talked over it and never heard it" }); }
+
+  let slow: ReturnType<typeof setTimeout> | undefined;
   try {
     const tools: Record<string, any> = makeTools({ input, call, turn, said, lastAgent, callerPhone, callerIdMatch, now, log, onDanger: (d) => {
-      if (!alreadyWarned) { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + DANGER_SCRIPT[d]); out.flush(); }
+      if (!alreadyWarned) { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + SAFETY_WORDS[d]); out.flush(); }
       escalated = true;
-    }, onReadBack: (line) => { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + line); out.flush(); finished = true; } });
+    }, onReadBack: (line) => { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + line); out.flush(); finished = true; }, onBooked: (line) => { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + line); out.flush(); finished = true; } });
     // Silence is never a yes: nothing can be looked up or booked on a quiet turn.
     if (quiet) for (const k of Object.keys(tools)) delete tools[k];
+    if (spanish) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member"]) delete tools[k];
     // One visit per call. Anything after that goes to a person, so nothing can sound changed when it isn't.
     if (call.state.visitId) for (const k of ["find_times", "prepare_visit", "confirm_visit"]) delete tools[k];
     if (call.state.danger) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member", "report_danger"]) delete tools[k];
@@ -157,14 +164,14 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       stopWhen: [isStepCount(5), () => finished || escalated], abortSignal: signal,
     });
     // If the model stalls, fill the silence instead of leaving the caller wondering.
-    const slow = setTimeout(() => { if (!full.trim() && !quiet && said) { say("Just a second. "); log("slow", { note: "The model was slow, so code said 'Just a second.'" }); } }, 1900);
+    slow = setTimeout(() => { if (!full.trim() && !quiet && said) { say(spanish ? "Un momento. " : "Just a second. "); log("slow", { note: "The model was slow, so code said 'Just a second.'" }); } }, 1900);
     input.pending ??= [];
     const clearSlow = () => clearTimeout(slow);
     let pendingEnd = null as { name: string; args: unknown } | null;
     for await (const part of result.stream) {
       if (part.type === "text-delta") { clearSlow(); say(part.text); }
       // Never leave the caller in silence while a tool runs.
-      else if (part.type === "tool-input-start" && !full.trim() && FILLER[part.toolName]) { say(`${pick(FILLER[part.toolName], turn)} `); }
+      else if (part.type === "tool-input-start" && (!full.trim() || missedConfirmation) && FILLER[part.toolName] && !spanish) { say(`${pick(FILLER[part.toolName], turn)} `); }
       else if (part.type === "finish-step") say(" ");
       else if (part.type === "tool-call" && input.passThrough.some((p) => p.name === part.toolName)) pendingEnd = { name: part.toolName, args: part.input };
       else if (part.type === "error") throw part.error;
@@ -173,7 +180,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     if (!escalated) out.flush();
     // What the AI says has to be true. If it claims a booking that isn't saved, code corrects it before anything else happens.
     const st = call.state;
-    if (!escalated && !finished && !st.visitId && !st.danger && CLAIMS_BOOKED.test(full) && !NOT_A_CLAIM.test(full)) {
+    if (!escalated && !finished && !st.visitId && !st.danger && claimsBooked(full)) {
       log("error", { where: "guard", message: "The AI said it was booked, but nothing is saved. Code corrected it." });
       pendingEnd = null;
       if (st.prepared) { st.prepared = { ...st.prepared, turn }; await store.patchState(callId, { prepared: st.prepared }); say(` Sorry, hold on, that isn't saved yet. ${st.prepared.readBack}`); }
@@ -181,17 +188,26 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       out.flush();
     }
     // After a booking, a request to change it has to reach a person, whatever the AI says about it.
-    if (!escalated && st.visitId && !st.callback && WANTS_CHANGE.test(said)) {
+    if (!escalated && st.visitId && !st.callback && wantsChange(said)) {
       const number = phoneDigits(st.prepared?.visit.phone) ?? callerPhone;
       if (number) {
         await fsm.createCallback({ callId, reason: "change_booking", name: st.prepared?.visit.name ?? null, phone: number, summary: `Wants to change visit ${st.visitId}. They said: ${said.slice(0, 160)}` });
         st.callback = "change_booking"; await store.patchState(callId, { callback: "change_booking" });
         log("rule", { rule: "Callback created by code", because: "The caller asked to change a booked visit" });
       }
-      if (CLAIMS_CHANGED.test(full)) { log("error", { where: "guard", message: "The AI said it changed the visit. It can't. Code corrected it." }); say(" Sorry, to be clear, I can't change it myself. Your original time still stands, and the office will call you about the change."); out.flush(); }
+      if (claimsChanged(full)) { log("error", { where: "guard", message: "The AI said it changed the visit. It can't. Code corrected it." }); say(" Sorry, to be clear, I can't change it myself. Your original time still stands, and the office will call you about the change."); out.flush(); }
+    }
+    // After a booking, "the office will follow up" has to be real too.
+    if (!escalated && st.visitId && !st.callback && (promisesCallback(full) || promisesNote(full))) {
+      const number = phoneDigits(st.prepared?.visit.phone) ?? callerPhone;
+      if (number) {
+        await fsm.createCallback({ callId, reason: "other", name: st.prepared?.visit.name ?? null, phone: number, summary: `Follow-up about visit ${st.visitId}. They said: ${said.slice(0, 160)}` });
+        st.callback = "other"; await store.patchState(callId, { callback: "other" });
+        log("rule", { rule: "Callback created by code", because: "The agent promised a follow-up" });
+      }
     }
     // If it promised a call back, make sure there is one.
-    if (!escalated && !st.visitId && !st.callback && !st.danger && PROMISES_CALLBACK.test(full) && !/\b(account|membership|technician)\b/i.test(full)) {
+    if (!escalated && !st.visitId && !st.callback && !st.danger && promisesCallback(full)) {
       const [row] = await sql`select facts from dashboard.calls where id = ${callId}`;
       const f = row?.facts ?? call.facts, number = phoneDigits(f.callback_phone) ?? phoneDigits(st.lookup?.phone) ?? callerPhone;
       if (number && f.property_type !== "commercial") {
@@ -201,15 +217,20 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
         log("rule", { rule: "Callback created by code", because: "The agent promised one" });
       }
     }
-    if (pendingEnd && !escalated) { ev.toolCall(pendingEnd.name, pendingEnd.args); log("phone", { action: pendingEnd.name }); }
+    if (finished) pendingEnd = null;
+    if (pendingEnd && pendingEnd.name !== "end_call" && !escalated) ev.toolCall(pendingEnd.name, pendingEnd.args);
+    else if (pendingEnd && !escalated) {
+      // Never hang up without a goodbye.
+      if (st.danger) { if (!full.trim()) { say(spanish ? "Por favor, cuelgue y llame al nueve once ahora mismo." : "Please hang up and call nine one one right now."); out.flush(); } }
+      else if (!/\bthank(?:s| you) for calling\b|gracias por llamar/i.test(full)) { say(`${full.trim() && !/\s$/.test(full) ? " " : ""}${spanish ? "Gracias por llamar a Summit Air. Que le vaya bien." : goodbye(now)}`); out.flush(); } ev.toolCall(pendingEnd.name, pendingEnd.args); log("phone", { action: pendingEnd.name }); }
     if (!full.trim() && !pendingEnd) { say("Sorry, I missed that. Could you say it one more time? "); out.flush(); log("error", { where: "reply", message: "Model returned nothing" }); }
   } catch (e: any) {
     if (signal?.aborted) log("interrupted", { heardSoFar: full });
     else {
       log("error", { where: "reply", message: String(e?.message ?? e).slice(0, 300) });
-      if (!full.trim()) { say("Sorry, I'm having trouble on my end. Could you say that one more time? "); out.flush(); }
+      if (!full.trim()) { say(spanish ? "Perdón, tengo un problema. ¿Puede repetirlo? " : "Sorry, I'm having trouble on my end. Could you say that one more time? "); out.flush(); }
     }
-  }
+  } finally { clearTimeout(slow); }
   ev.done?.();
   log("said", { text: full.trim() }, firstMs || undefined);
   log("timing", { database: dbMs, firstWords: firstMs, total: since() });
@@ -239,18 +260,14 @@ function heardReadBack(lastAgent: string, v: { label: string; street: string; un
 
 const background = (input: TurnInput, p: Promise<unknown>) => void (input.pending ??= []).push(p.catch((e) => console.error("background", e?.message)));
 
-const CLAIMS_BOOKED = /\b(?:you're|you are|it's|it is|that's|that is|everything's|visit is|appointment is|you've got)\s+(?:now |all )?(?:all set|set|booked|scheduled|confirmed|on the schedule)\b|\bi(?:'ve| have) (?:booked|scheduled)\b/i;
-const NOT_A_CLAIM = /\b(?:not|isn't|aren't|once|before|until|if|when|can't|unable)\b[^.?!]{0,30}\b(?:booked|scheduled|confirmed|set)\b/i;
-const WANTS_CHANGE = /\b(change|reschedul\w*|move it|move that|cancel\w*|different (?:day|time)|instead|another (?:day|time)|(?:day|hour|week) (?:later|earlier)|later (?:day|time)|earlier (?:day|time))\b/i;
-const CLAIMS_CHANGED = /\bi(?:'ve| have|'ll| will) (?:now )?(?:moved?|chang\w+|reschedul\w+|switch\w*|cancel\w*)\b|\b(?:it's|that's|you're|visit is) (?:now )?(?:been )?(?:moved|changed|rescheduled|switched|cancell?ed)\b/i;
-const PROMISES_CALLBACK = /\b(?:the office|our office|someone|our team|a person|a manager|we)(?:'ll| will)\b[^.?!]{0,40}\b(?:call|reach out|follow up|get back|be in touch|contact|confirm)/i;
+const goodbye = (now: Date) => { const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now)); return `Thank you for calling Summit Air. Have a good ${h >= 17 || h < 5 ? "night" : "day"}.`; };
 
 const FILLER: Record<string, string[]> = {
-  find_times: ["Let me check our times.", "Let me see what's open."],
+  find_times: ["Let me check our times.", "Let me see what's open.", "One moment."],
   prepare_visit: ["Okay.", "All right."],
   confirm_visit: ["Okay, booking that now.", "Great, one moment."],
   create_callback: ["Okay, let me set that up."],
-  lookup_member: ["Let me look that up."],
+  lookup_member: ["Let me look that up.", "One second.", "Let me check on that."],
 };
 const pick = (list: string[], n: number) => list[n % list.length];
 
@@ -299,7 +316,7 @@ async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, no
   if (urgency === "priority") {
     const who = output.who_is_at_risk ? ` (${output.who_is_at_risk})` : "";
     const where = output.street ? `${output.street}${output.unit ? `, unit ${output.unit}` : ""}${output.zip ? `, ZIP ${output.zip.split("").join(" ")}` : ""}` : "Address not given yet";
-    await markPriority(input.callId, reason + who, `${reason}${who}. ${where}.${output.name ? ` Caller is ${output.name}.` : ""}`, { hasAddress: !!output.street && !!output.zip, better: true }, input, log);
+    await markPriority(input.callId, reason + who, `${reason}${who}. ${where}.${output.name ? ` Caller is ${output.name}.` : ""}`, { hasAddress: /\d/.test(output.street ?? "") && !!output.zip && output.property_type === "residential", better: true }, input, log);
     // The reason can get more serious after the first flag, so keep it current.
     await sql`update dashboard.calls set urgency_reason = ${reason + who} where id = ${input.callId} and urgency = 'priority'`;
   } else await store.raiseUrgency(input.callId, urgency, reason);
@@ -307,7 +324,7 @@ async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, no
 
 function makeTools(c: {
   input: TurnInput; call: store.CallRow; turn: number; said: string; lastAgent: string; callerPhone: string | null; callerIdMatch: fsm.CustomerMatch[]; now: Date;
-  log: (k: string, d: unknown, ms?: number) => void; onDanger: (d: Danger) => void; onReadBack: (line: string) => void;
+  log: (k: string, d: unknown, ms?: number) => void; onDanger: (d: Danger) => void; onReadBack: (line: string) => void; onBooked: (line: string) => void;
 }) {
   const { input, call, turn, said, log, now } = c;
   const state = call.state;
@@ -339,7 +356,7 @@ function makeTools(c: {
       execute: run("lookup_member", async (a: { first_name: string; last_name: string | null; zip: string | null; street: string | null; unit: string | null }) => {
         if ((state.lookupMisses ?? 0) >= 3) return { found: false, note: "Too many tries. Say the office will confirm their account, and get a callback number." };
         const first = a.first_name.trim().toLowerCase(), last = a.last_name?.trim().toLowerCase();
-        if (!last) return { found: false, note: "You can look them up. Ask for their full name and address first." };
+        if (!last) return { found: false, note: "Not looked up yet. You need the first AND last name on the account. Ask for it. Don't say you couldn't find it." };
         // Calling from the number on file plus the right full name is enough. Otherwise they need the address too.
         const byPhone = c.callerIdMatch.filter((m) => m.firstName.toLowerCase() === first && m.lastName.toLowerCase() === last);
         const m = byPhone.length === 1 ? byPhone[0] : a.street ? await matchAccount(`${first} ${last}`, a.street, a.unit, a.zip) : null;
@@ -357,12 +374,16 @@ function makeTools(c: {
       description: "Finds open visit times. Use once you know the problem, the ZIP, and (if there's no heat or AC) whether anyone is at risk.",
       inputSchema: z.object({
         zip: z.string(), issue_type: z.enum(ISSUE_TYPES),
+        property_type: z.enum(["residential", "commercial", "not_asked"]),
         someone_at_risk: z.boolean().nullable().describe("null if you haven't asked"),
         not_before: z.string().nullable().describe("YYYY-MM-DD if they asked for a later day, otherwise null"),
         part_of_day: z.enum(["any", "morning", "afternoon", "evening"]).describe("Use when they ask for daytime or say a time doesn't work. 'any' finds the soonest."),
+        hour: z.number().nullable().describe("If they name an hour, the visit start hour from 0 to 23, such as 6 for six in the morning. Otherwise null."),
         season_checked: z.boolean().describe("true only if the problem doesn't fit the season (AC in winter, heat in summer) and the caller has confirmed which one they mean. Otherwise false."),
       }),
-      execute: run("find_times", async (a: { zip: string; issue_type: (typeof ISSUE_TYPES)[number]; someone_at_risk: boolean | null; not_before: string | null; part_of_day: fsm.PartOfDay; season_checked: boolean }) => {
+      execute: run("find_times", async (a: { property_type: "residential" | "commercial" | "not_asked"; zip: string; issue_type: (typeof ISSUE_TYPES)[number]; someone_at_risk: boolean | null; not_before: string | null; part_of_day: fsm.PartOfDay; hour: number | null; season_checked: boolean }) => {
+        if (a.property_type === "commercial") { await store.standDown(input.callId, "declined_commercial", "A business. Summit Air only serves homes."); return { error: "Summit Air only serves homes. Don't book. Explain kindly." }; }
+        if (a.property_type === "not_asked") return { error: "First ask whether it's a home or a business." };
         if (seasonMismatch(a.issue_type, now) && !a.season_checked) return { error: "That doesn't fit the season. First ask whether it's the heat or the AC that's out." };
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) return { error: "First ask if anyone there is elderly, very young, or has a medical condition." };
         const area = serviceArea(a.zip);
@@ -376,17 +397,17 @@ function makeTools(c: {
         else await store.raiseUrgency(input.callId, urgency, reason);
         const after = a.not_before ? new Date(`${a.not_before}T05:00:00Z`) : undefined;
         if (after && (Number.isNaN(after.getTime()) || after.getTime() < now.getTime() - 86_400_000)) return { error: "That date is in the past or isn't a real date. Check the list of dates and try again." };
-        const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", after, part: a.part_of_day });
+        const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", test: input.source === "test", after, part: a.part_of_day, hour: a.hour });
         await save({ offered: slots.map(({ id, label }) => ({ id, label, borough: area.borough!, priority: urgency === "priority" })) });
         if (!slots.length) return { slots: [], note: "Nothing open for that. Try part_of_day 'any' or a later day first. If there's still nothing, use create_callback with reason 'no_times'." };
-        return { priority: urgency === "priority", slots: slots.map(({ id, label }) => ({ slot_id: id, time: label })), note: "Offer one or two. These are only the first matches. If none work, ask when is better and search again with part_of_day or not_before." };
+        return { priority: urgency === "priority", slots: slots.map(({ id, label }) => ({ slot_id: id, time: label })), note: "Offer one or two. If they name a time you didn't offer, like 'six', don't round it to one you did. Search again with hour. These are only the first matches. If none work, ask when is better and search again with part_of_day or not_before." };
       }),
     }),
 
     prepare_visit: tool({
       description: "Checks that you have everything and returns the read-back to say. This does NOT book.",
       inputSchema: z.object({
-        slot_id: z.string(), name: z.string(), callback_phone: z.string().describe("Ten digits, or 'caller_id' if they said the number they're calling from is best, or 'on_file' if they chose the number on file"), street: z.string().describe("Number and street"),
+        slot_id: z.string(), name: z.string().describe("The caller's own name, the person the technician will meet. Not the account holder's, unless that's them."), account_name: z.string().nullable().describe("The full name on the account, only if it's different from the caller's"), callback_phone: z.string().describe("Ten digits, or 'caller_id' if they said the number they're calling from is best, or 'on_file' if they chose the number on file"), street: z.string().describe("Number and street"),
         unit: z.string().nullable(), zip: z.string(), property_type: z.enum(["residential", "commercial", "not_asked"]),
         started: z.string().describe("When the problem started, or 'n/a' for maintenance, or 'not asked'"),
         issue_type: z.enum(ISSUE_TYPES), issue: z.string().describe("What a technician should know, one line"),
@@ -404,21 +425,27 @@ function makeTools(c: {
         if (a.says_member === null && !state.lookup?.customerId) missing.push("whether they're a member");
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) missing.push("whether anyone is at risk");
         // Whose account is this, really? Check again with the details being booked, so one person's account can't carry another's visit.
-        const acct = state.lookup;
-        const stillThem = acct?.customerId && acct.first && acct.last && acct.street && a.name.trim().toLowerCase().split(/\s+/)[0] === acct.first.toLowerCase() && a.name.trim().toLowerCase().endsWith(acct.last.toLowerCase()) && fsm.streetKey(a.street) === fsm.streetKey(acct.street);
+        const acct = state.lookup, acctName = (a.account_name ?? a.name) as string;
+        const stillThem = acct?.customerId && acct.first && acct.last && acct.street && acctName.trim().toLowerCase().split(/\s+/)[0] === acct.first.toLowerCase() && acctName.trim().toLowerCase().endsWith(acct.last.toLowerCase()) && fsm.streetKey(a.street) === fsm.streetKey(acct.street);
         if (!stillThem) {
-          const m = await matchAccount(a.name, a.street, a.unit, a.zip);
+          const m = await matchAccount(acctName, a.street, a.unit, a.zip);
           if (m) await save({ lookup: asLookup(m) });
           else if (acct?.customerId) await save({ lookup: { customerId: null, member: "unverified", phone: null } });
         }
         if (a.callback_phone === "on_file" && !state.lookup?.phone) return { error: "There's no number on file for this name and address. Ask for a callback number." };
         const phone = a.callback_phone === "caller_id" ? c.callerPhone : a.callback_phone === "on_file" ? phoneDigits(state.lookup?.phone) : phoneDigits(a.callback_phone); if (!phone) missing.push("a ten-digit callback number");
         if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
+        // The AI can fill in "not sure" without asking. Check the conversation itself.
+        const all = (role: string) => input.messages.filter((m) => m.role === role && !isQuietNote(m.content)).map((m) => m.content).join("\n");
+        missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId, access: a.access_notes }));
+        // The technician needs the caller's name, not the account holder's.
+        const own = String(call.facts.name ?? ""), ownFirst = own.trim().split(/\s+/)[0]?.toLowerCase(), givenFirst = a.name.trim().split(/\s+/)[0]?.toLowerCase();
+        if (ownFirst && givenFirst && ownFirst !== givenFirst && state.lookup?.first?.toLowerCase() === givenFirst) return { error: `The caller's own name is ${own}. Put that in name, and the account holder in account_name.` };
         if (a.issue_type !== "maintenance" && (!a.started.trim() || /not asked/i.test(a.started))) missing.push("when the problem started");
         if (a.name.trim().length < 2) missing.push("their name");
         if (!a.system_type.trim()) missing.push("the type of system"); if (!a.access_notes.trim()) missing.push("how to get in");
         const area = serviceArea(a.zip); if (area.status !== "in") return { error: "That ZIP isn't confirmed in our area. Check it with find_times." };
-        if (missing.length) return { ready: false, still_need: missing };
+        if (missing.length) return { ready: false, still_need: [...new Set(missing)], note: "Ask for the first one now. Don't make up an answer." };
         const slot = state.offered?.find((s) => s.id === a.slot_id);
         if (!slot) return { error: "Use a slot_id from find_times." };
         const rated = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now }).urgency;
@@ -461,15 +488,18 @@ function makeTools(c: {
         }
         if (!clearYes(said)) return { error: "That wasn't a clear yes. Answer them, then ask if the visit is right." };
         const r = await fsm.bookVisit({ callId: input.callId, ...(p.visit as any) });
-        if (!r.ok) { await save({ prepared: null }); return { booked: false, reason: "Someone just took that time.", note: "Apologize, use find_times again and offer another." }; }
-        await Promise.all([save({ visitId: r.id }), store.setOutcome(input.callId, p.visit.urgency === "priority" ? "booked_priority" : "booked")]);
-        return { booked: true, visit: r.id, when: p.visit.label, note: "Tell them it's booked and what happens next: the technician calls on the way." };
+        if (!r.ok) { await save({ prepared: null, offered: (state.offered ?? []).filter((o) => o.id !== p.visit.slotId) }); return { booked: false, reason: "Someone just took that time.", note: "Apologize, use find_times again and offer another." }; }
+        await sql`delete from servicetitan.callbacks where call_id = ${input.callId} and summary like 'The agent promised a call back%'`;
+        await Promise.all([save({ visitId: r.id, ...(state.callback === "other" ? { callback: null } : {}) }), store.setOutcome(input.callId, p.visit.urgency === "priority" ? "booked_priority" : "booked")]);
+        // Code says it, so it's exact, and Casey can't book and hang up in one breath.
+        c.onBooked("You're all set, your visit is booked. The technician will call on the way. Is there anything else I can help with?");
+        return { booked: true, visit: r.id, when: p.visit.label, note: "They were just told, and asked if there's anything else. Stop and wait." };
       }),
     }),
 
     create_callback: tool({
       description: "Asks the office to call the caller back. Use when they want a person, are upset, are on a county line, when there are no times, to change a booking, after a system failure, or for safety follow-up.",
-      inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "no_times", "change_booking", "system_failure", "commercial", "safety", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
+      inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "no_times", "change_booking", "system_failure", "commercial", "safety", "spanish", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
       execute: run("create_callback", async (a: any) => {
         const number = phoneDigits(a.phone) ?? phoneDigits(state.lookup?.phone) ?? c.callerPhone;
         if (!number && a.reason !== "safety" && a.reason !== "commercial") return { created: false, error: "We don't have a number to call. Ask for their name and best number, then try again." };

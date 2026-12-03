@@ -51,6 +51,14 @@ async function main() {
       }
     }
   }
+  // Practice callers get their own technicians, so many can run at once without taking real times.
+  await db.query(`insert into servicetitan.technicians (id,name,boroughs,on_call)
+    select 'x' || k || lpad(n::text,2,'0'), 'Practice', case k when 'm' then '{Manhattan}' when 'b' then '{Brooklyn}' when 'q' then '{Queens}' else '{Manhattan,Brooklyn,Queens}' end::text[], k = 'o'
+    from unnest(array['m','b','q','o']) k, generate_series(1,8) n on conflict (id) do nothing`);
+  await db.query(`insert into servicetitan.time_slots (id,technician_id,starts_at,ends_at,priority_only)
+    select t.id || '-' || to_char(d,'YYYY-MM-DD') || '-' || lpad(h::text,2,'0'), t.id, (d + make_interval(hours => h)) at time zone 'America/New_York', (d + make_interval(hours => h + 2)) at time zone 'America/New_York', t.on_call
+    from servicetitan.technicians t, generate_series((now() at time zone 'America/New_York')::date::timestamp, ((now() at time zone 'America/New_York')::date + 9)::timestamp, '1 day') d, generate_series(0,22,2) h
+    where t.id like 'x%' and (t.on_call or h between 8 and 16) on conflict do nothing`);
   await db.query(`insert into dashboard.accounts (id,name,note) values ('summit-air','Summit Air','Fictional customer. Residential HVAC, 40 technicians.') on conflict do nothing`);
   await db.query(`insert into dashboard.agents (id,account_id,name,phone,model) values ('summit-phone','summit-air','Inbound phone agent','+13092375967','openai/gpt-4.1') on conflict do nothing`);
   console.log("customers", customers.length, "slots written", slots);

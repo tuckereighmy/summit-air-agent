@@ -63,17 +63,19 @@ export function slotLabel(start: Date, end: Date, now = new Date()) {
 }
 
 export type PartOfDay = "any" | "morning" | "afternoon" | "evening";
-const HOURS: Record<PartOfDay, [number, number]> = { any: [0, 24], morning: [8, 12], afternoon: [12, 17], evening: [17, 22] };
+const HOURS: Record<PartOfDay, [number, number]> = { any: [0, 24], morning: [5, 12], afternoon: [12, 17], evening: [17, 22] };
 
-export async function openSlots(opts: { borough: string; priority: boolean; after?: Date; limit?: number; part?: PartOfDay }): Promise<Slot[]> {
+export async function openSlots(opts: { borough: string; priority: boolean; test?: boolean; after?: Date; limit?: number; part?: PartOfDay; hour?: number | null }): Promise<Slot[]> {
   const earliest = new Date(Math.max(Date.now() + 45 * 60_000, opts.after?.getTime() ?? 0)).toISOString();
-  const [from, to] = HOURS[opts.part ?? "any"];
+  // Visits start on even hours, so "seven" looks at the six o'clock visit.
+  const h = opts.hour == null ? null : Math.floor(opts.hour / 2) * 2;
+  const [from, to] = h === null ? HOURS[opts.part ?? "any"] : [h, h + 1];
   const rows = await sql`select distinct on (s.starts_at) s.id, s.starts_at, s.ends_at
     from servicetitan.time_slots s join servicetitan.technicians t on t.id = s.technician_id
-    where s.status = 'open' and s.starts_at >= ${earliest} and ${opts.borough} = any(t.boroughs)
+    where s.status = 'open' and s.starts_at >= ${earliest} and ${opts.borough} = any(t.boroughs) and (left(t.id, 1) = 'x') = ${!!opts.test}
       and (${opts.priority} or s.priority_only = false)
       and extract(hour from s.starts_at at time zone 'America/New_York') >= ${from}::int and extract(hour from s.starts_at at time zone 'America/New_York') < ${to}::int
-    order by s.starts_at, s.priority_only limit ${opts.limit ?? 3}`;
+    order by s.starts_at, s.priority_only, random() limit ${opts.limit ?? 3}`;
   return rows.map((r) => ({ id: r.id, label: slotLabel(new Date(r.starts_at), new Date(r.ends_at)), startsAt: new Date(r.starts_at).toISOString() }));
 }
 
@@ -93,7 +95,14 @@ export async function bookVisit(v: VisitInput): Promise<{ ok: true; id: string; 
   const id = `SA-${randomBytes(2).toString("hex").toUpperCase()}`;
   try {
     const rows = await sql`with slot as (
-        update servicetitan.time_slots set status = 'booked' where id = ${v.slotId} and status = 'open' returning id)
+        update servicetitan.time_slots set status = 'booked' where id = (
+          -- The same time with any free technician for that borough, preferring the one offered.
+          select s.id from servicetitan.time_slots want
+            join servicetitan.time_slots s on s.starts_at = want.starts_at and s.priority_only = want.priority_only
+            join servicetitan.technicians t on t.id = s.technician_id
+          where want.id = ${v.slotId} and s.status = 'open' and ${v.borough} = any(t.boroughs)
+            and (left(t.id, 1) = 'x') = (left(want.technician_id, 1) = 'x')
+          order by (s.id = want.id) desc, s.id limit 1 for update of s skip locked) and status = 'open' returning id)
       insert into servicetitan.visits (id, call_id, slot_id, customer_id, name, phone, street, unit, borough, zip, property_type,
         issue_type, issue, system_type, access_notes, occupants, member_status, urgency, started)
       select ${id}, ${v.callId}, slot.id, ${v.customerId}, ${v.name}, ${v.phone}, ${v.street}, ${v.unit}, ${v.borough}, ${v.zip}, 'residential',

@@ -17,7 +17,7 @@ if (!KEY) throw new Error("CARTESIA_API_KEY is needed");
 const headers = { "X-API-Key": KEY, "Cartesia-Version": VERSION };
 
 async function speak(text: string) {
-  const r = await fetch("https://api.cartesia.ai/tts/bytes", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ model_id: "sonic-3.5", transcript: text, voice: { mode: "id", id: CALLER_VOICE }, output_format: { container: "raw", encoding: "pcm_s16le", sample_rate: RATE } }) });
+  const r = await fetch("https://api.cartesia.ai/tts/bytes", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ model_id: "sonic-3.5", transcript: text, voice: { mode: "id", id: CALLER_VOICE }, ...(/[áéíóúñ¿]|hola|gracias|calle/i.test(text) ? { language: "es" } : {}), output_format: { container: "raw", encoding: "pcm_s16le", sample_rate: RATE } }) });
   if (!r.ok) throw new Error(`voice ${r.status}`);
   return Buffer.from(await r.arrayBuffer());
 }
@@ -34,7 +34,7 @@ async function listen(pcm: Buffer) {
 
 async function call(id: string, interrupt: boolean) {
   const s = S.find((x) => x.id === id); if (!s) throw new Error(`No caller named ${id}. Try: ${S.map((x) => x.id).join(", ")}`);
-  const [agent] = await sql`select cartesia_agent_id as id from dashboard.agents where id = 'summit-phone'`;
+  const agent = process.env.TEST_AGENT ? { id: process.env.TEST_AGENT } : (await sql`select cartesia_agent_id as id from dashboard.agents where id = 'summit-phone'`)[0];
   const r = await fetch(`https://api.cartesia.ai/v1/agents/websocket/${agent.id}/sessions`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ dynamic_variables: { channel: "voice_test" } }) });
   if (!r.ok) throw new Error(`session ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const session: any = await r.json(); const callId = `test-voice-${session.call_id}`;

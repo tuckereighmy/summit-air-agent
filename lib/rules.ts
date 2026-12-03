@@ -31,6 +31,14 @@ const PATTERNS: [Danger, RegExp][] = [
   ["fire", re(`\\b(?:burning|burnt|melting)\\s+(?:plastic|rubber|wires?|wiring|electrical|electric)\\b|\\b${SMELL}\\b[^.?!]{0,25}?\\b(?:electrical burning|burning electrical)\\b|\\belectrical burning\\b`)],
 ];
 
+// Spanish. "\\b" doesn't work next to accents, so these use plain spaces.
+const ES_DANGER: [Danger, RegExp][] = [
+  ["gas", /(?:huele|huelo|olor|oler|apesta)[^.?!]{0,30}(?:gas|huevos? podridos?|azufre)|(?:fuga|escape) de gas|(?:gas)[^.?!]{0,15}(?:huele|se escapa|se está escapando)/i],
+  ["carbon_monoxide", /mon[oó]xido[^.?!]{0,60}(?:son|alarma|pita|pitando|sonando|intoxic)|alarma[^.?!]{0,25}mon[oó]xido/i],
+  ["fire", /hay (?:mucho |un )?(?:humo|fuego|incendio|llamas)|sale (?:mucho )?(?:humo|fuego)|se est[aá] quemando|est[aá] en llamas|veo (?:humo|fuego|llamas)/i],
+];
+const ES_DENIED = /\bno (?:me |le |se )?(?:huele|huelo|hay|veo|sale|siento)\b|\bsin olor\b/i;
+
 const NEG = "(?:no|not|never|nothing|nobody|none|without|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|can'?t|cannot|couldn'?t|haven'?t|hasn'?t|won'?t)";
 // Words allowed between the "no" and the danger: "don't really smell any gas".
 const SOFT = "(?:\\s+(?:any|a|an|the|really|even|see|seeing|smell|smelling|notice|noticing|hear|hearing|been|like|of|there|is|think|i|we|actually|currently))*";
@@ -66,6 +74,7 @@ export function detectDanger(said: string, lastAgentLine = ""): Danger | null {
       }
     }
   }
+  for (const clause of said.split(/[.?!,;]|\s(?:y|pero|porque)\s/i)) for (const [kind, pattern] of ES_DANGER) if (pattern.test(clause) && !ES_DENIED.test(clause)) return kind;
   if (YES.test(text) && !ANY_NO.test(text)) {
     if (ASKED_GAS.test(lastAgentLine)) return "gas";
     if (ASKED_CO.test(lastAgentLine)) return "carbon_monoxide";
@@ -81,6 +90,16 @@ export const DANGER_SCRIPT: Record<Danger, string> = {
     "Okay, stop for a second. Please get everyone outside into fresh air right now, and don't go back in. Once you're outside, call nine one one, and tell them if anyone feels dizzy, sick or has a headache. Are you able to get out now?",
   fire: "Okay, stop for a second. Please get everyone out of the house right now and call nine one one from outside. Don't try to turn the system off. Are you able to get out now?",
 };
+
+/** Needs a fluent speaker's review before real customers hear it. */
+export const DANGER_SCRIPT_ES: Record<Danger, string> = {
+  gas: "Espere un momento. Por favor, saque a todos de la casa ahora mismo. No toque ningún interruptor, y no use el teléfono hasta estar afuera. Cuando esté lejos de la casa, llame al nueve once. ¿Puede salir ahora?",
+  carbon_monoxide: "Espere un momento. Por favor, salgan todos al aire libre ahora mismo, y no vuelvan a entrar. Cuando esté afuera, llame al nueve once, y dígales si alguien está mareado o enfermo. ¿Puede salir ahora?",
+  fire: "Espere un momento. Por favor, saque a todos de la casa ahora mismo, y llame al nueve once desde afuera. No intente apagar el sistema. ¿Puede salir ahora?",
+};
+export const ALL_SAFETY_SCRIPTS = [...Object.values(DANGER_SCRIPT), ...Object.values(DANGER_SCRIPT_ES)];
+/** Which danger a spoken script was about, if this line is one. */
+export const scriptKind = (line: string) => ([DANGER_SCRIPT, DANGER_SCRIPT_ES].flatMap((set) => Object.entries(set)) as [Danger, string][]).find(([, s]) => line.includes(s.slice(0, 60)))?.[0] ?? null;
 
 // ── Urgency ─────────────────────────────────────────────────────────────
 

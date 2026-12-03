@@ -75,3 +75,16 @@ for (const [t2, want] of [["Yes, that's right", true], ["Yep.", true], ["That's 
   test(`yes: "${t2}" → ${want}`, () => assert.equal(clearYes(t2), want));
 test("weak heat + elderly in winter", () => assert.equal(rateUrgency({ issue: "weak_heat", vulnerable: true, now: jan }).urgency, "priority"));
 test("no heat + elderly in July", () => assert.equal(rateUrgency({ issue: "no_heat", vulnerable: true, now: jul }).urgency, "priority"));
+
+import { claimsBooked, isSpanish, neverAsked, promisesCallback } from "../lib/checks";
+for (const [said, want] of [["huele a gas", "gas"], ["no tengo calefacción y huele a gas", "gas"], ["hay una fuga de gas", "gas"], ["la alarma de monóxido está sonando", "carbon_monoxide"], ["sale humo del calentador", "fire"], ["hay humo en la cocina", "fire"], ["no huele a gas", null], ["mi estufa de gas no funciona", null], ["no hay humo", null], ["hola no tengo calefacción", null]] as const)
+  test(`spanish danger: ${said}`, () => assert.equal(detectDanger(said), want));
+for (const [said, want] of [["Hola, no tengo calefacción", true], ["Do you speak Spanish?", true], ["I live on Casa Street", false], ["My name is Maria Alvarez", false], ["no heat since Tuesday", false]] as const)
+  test(`spanish: ${said}`, () => assert.equal(isSpanish(said), want));
+test("real booking claim", () => assert.equal(claimsBooked("You're all set for Friday."), true));
+test("not a booking claim", () => assert.equal(claimsBooked("It's not booked yet."), false));
+test("calling from isn't a promise", () => assert.equal(promisesCallback("We'll use the number you're calling from."), false));
+test("technician isn't a promise", () => assert.equal(promisesCallback("The technician will call you on the way."), false));
+test("office is a promise", () => assert.equal(promisesCallback("The office will call you back."), true));
+test("skipped questions are caught", () => assert.equal(neverAsked({ agent: "Is this a home or a business?", caller: "Home.", issue: "weak_heat", accountFound: false, access: "none" }).length, 3));
+test("curly apostrophe claim", () => assert.equal(claimsBooked("You’re all set."), true));

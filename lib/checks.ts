@@ -1,0 +1,60 @@
+/**
+ * Checks on words, in plain code. They keep the AI honest: what it says has to
+ * be true, and it can't fill in an answer it never asked for.
+ */
+
+// ── Silence notes ───────────────────────────────────────────────────────
+/** Cartesia's silence prompts, not anything a caller said. */
+export const isQuietNote = (t: string) => /do not mention this instruction/i.test(t) || /^the (user|caller) has gone quiet/i.test(t.trim());
+
+// The AI often writes curly apostrophes. Straighten them before any check.
+const plain = (t: string) => t.replace(/[’‘]/g, "'");
+
+// ── Is what the AI said true? ───────────────────────────────────────────
+const CLAIM = /\b(?:you're|you are|it's|it is|that's|that is|everything's|visit is|appointment is|you've got)\s+(?:now |all )?(?:all set|set|booked|scheduled|confirmed|on the schedule)\b|\bi(?:'ve| have) (?:booked|scheduled)\b|\b(?:está|queda|quedó) (?:reservad|agendad|confirmad|programad)[oa]\b/i;
+const NOT_CLAIM = /\b(?:not|isn't|aren't|once|before|until|if|when|can't|unable|no)\b[^.?!]{0,30}\b(?:booked|scheduled|confirmed|set|reservad[oa]|agendad[oa])\b/i;
+export const claimsBooked = (t: string) => CLAIM.test(plain(t)) && !NOT_CLAIM.test(plain(t));
+export const wantsChange = (t: string) => /\b(change|reschedul\w*|move it|move that|cancel\w*|different (?:day|time)|instead|another (?:day|time)|(?:day|hour|week) (?:later|earlier)|later (?:day|time)|earlier (?:day|time))\b/i.test(plain(t));
+export const claimsChanged = (t: string) => /\bi(?:'ve| have|'ll| will) (?:now )?(?:moved?|chang\w+|reschedul\w+|switch\w*|cancel\w*)\b|\b(?:it's|that's|you're|visit is) (?:now )?(?:been )?(?:moved|changed|rescheduled|switched|cancell?ed)\b/i.test(plain(t));
+export const promisesCallback = (t: string) => {
+  // "The technician will call on the way" and "the office will confirm your account" aren't promises to call back.
+  const rest = plain(t).replace(/[^.?!]*\b(?:technician|account|membership)\b[^.?!]*[.?!]?/gi, "");
+  return /\b(?:the office|our office|someone|our team|a person|a manager|we)(?:'ll| will)\b[^.?!]{0,40}\b(?:call you|call back|call to|reach out|follow up|get back to|be in touch|contact you|text you|confirm)\b/i.test(rest);
+};
+export const promisesNote = (t: string) => /\bi(?:'ll| will) (?:note|make a note|pass|let (?:them|the office))/i.test(plain(t));
+
+// ── Did it really ask? ──────────────────────────────────────────────────
+const QUESTIONS: { need: string; asked: RegExp; offered: RegExp; when?: (c: AskContext) => boolean }[] = [
+  { need: "whether it's a home or a business", asked: /\b(?:home|house|apartment)\b[^.?!]*\b(?:business|office|commercial)\b|\bbusiness\b[^.?!]*\bhome\b/i, offered: /\b(?:my|our|the|a|it's a|it's my) (?:own )?(?:home|house|apartment|condo|townhouse|brownstone)\b|\bat home\b/i },
+  { need: "whether anyone is elderly, very young, or has a medical condition", asked: /\b(?:elderly|medical|young|older)\b/i, offered: /\b(?:elderly|medical|mother|father|mom|dad|grand\w+|baby|newborn|infant|years? old|copd|asthma|pregnant|healthy)\b/i, when: (c) => c.issue === "no_heat" || c.issue === "no_ac" },
+  { need: "what kind of system it is", asked: /\b(?:kind|type|what|which)\b[^.?!]{0,30}\b(?:system|furnace|boiler|unit|heat(?:ing)?|equipment)\b/i, offered: /\b(?:furnace|boiler|heat pump|mini[- ]?split|central air|window unit|radiators?|steam|baseboard)\b/i },
+  { need: "how the technician gets in, and any pets", asked: /\b(?:get(?:ting)? in|access|buzzer|gate|pets?|entry|doorman)\b/i, offered: /\b(?:buzzer|buzz|gate|doorman|dog|cat|pets?|ring|lockbox|access)\b/i },
+  { need: "whether they're a member", asked: /\bmember(?:ship)?\b|\bused (?:us|summit)/i, offered: /\bmember(?:ship)?\b|\bused you\b|\bcustomer\b/i, when: (c) => !c.accountFound },
+];
+type AskContext = { agent: string; caller: string; issue: string; accountFound: boolean; access: string };
+
+/** The AI can write "not sure" without asking. This checks the conversation itself. */
+export function neverAsked(raw: AskContext): string[] {
+  const c = { ...raw, agent: plain(raw.agent), caller: plain(raw.caller), access: plain(raw.access) };
+  const missing = QUESTIONS.filter((q) => (!q.when || q.when(c)) && !q.asked.test(c.agent) && !q.offered.test(c.caller)).map((q) => q.need);
+  const pet = `${c.access} ${c.caller}`;
+  if (/\b(?:dog|pet|cat)\b/i.test(pet) && /\b(?:mean|aggressive|bites?|biting|attacks?|vicious|unfriendly|not friendly|guard dog)\b/i.test(pet) && !/\b(?:another room|put (?:him|her|it|them|the|your)|secure|crate|leash|keep (?:him|her|it|them|the|your)|contain|away)\b/i.test(c.agent))
+    missing.push("that they'll keep the pet in another room during the visit");
+  return missing;
+}
+
+// ── Spanish ─────────────────────────────────────────────────────────────
+const ES = /\b(?:hola|gracias|buen[oa]s|español|calefacción|calefaccion|calefactor|aire acondicionado|no funciona|no sirve|necesito|tengo|está|estoy|quiero|ayuda|señora|señor|casa|frío|calor|habla|hablo|puede|pueden|porque|desde|ayer|mamá|abuela|huele|humo|fuego|dirección|teléfono|número|llamo|sí|por favor|mi nombre)\b/gi;
+/** Two Spanish words, or a plain request for it. One borrowed word isn't a switch. */
+export const isSpanish = (t: string) => /\b(?:en español|habla(?:n|s)? español|speak spanish|in spanish|spanish speaker)\b/i.test(t) || new Set((t.match(ES) ?? []).map((x) => x.toLowerCase())).size >= 2;
+
+const EN = /\b(?:the|is|it's|my|and|i|i'm|you|your|no|yes|have|it|at|we|not|can|please|english|that's|on|in)\b/gi;
+/** Once someone speaks Spanish, stay there until they clearly speak English. */
+export function inSpanish(callerLines: string[]) {
+  let es = false;
+  for (const t of callerLines) {
+    if (isSpanish(t)) es = true;
+    else if (es && new Set((t.match(EN) ?? []).map((x) => x.toLowerCase())).size >= 3) es = false;
+  }
+  return es;
+}
