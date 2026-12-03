@@ -168,3 +168,10 @@ test("returning customer is recognized by name and ZIP", () => assert.match(buil
 test("name, then address, then the problem", () => { const p = buildInstructions({ ...ctx }); assert.ok(p.indexOf("first and last name") < p.indexOf("Can you give me your address") && p.indexOf("Can you give me your address") < p.indexOf("The problem, and when it started")); });
 test("greeting asks who's calling", () => assert.match(GREETING, /Who am I speaking with/));
 test("no confirmed address goes to a person", () => assert.match(buildInstructions({ ...ctx, addressUnconfirmed: "1503 Creek Road" }), /someone from our office call you/));
+
+// The name-first call that looped.
+import { repeatedQuestion } from "../lib/checks";
+test("same question twice is caught", () => assert.ok(repeatedQuestion(["Just a second. Thanks, Amy. Can you give me your address, including the ZIP code?", "Thank you for clarifying, Tucker. Can you give me your address, including ZIP code?"])));
+test("different questions aren't", () => assert.equal(repeatedQuestion(["Thanks, Tucker. Can you give me your address?", "Thanks. What's going on with your heating or cooling?"]), null));
+test("one question isn't a repeat", () => assert.equal(repeatedQuestion(["Can you give me your address?"]), null));
+test("repeat warning reaches the prompt", () => assert.match(buildInstructions({ ...ctx, repeating: "Can you give me your address?" }), /Don't ask it a third time/));

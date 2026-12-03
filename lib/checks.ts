@@ -31,6 +31,16 @@ export const isEcho = (said: string, greetings: string | string[]) => {
   return s.split(" ").length >= 3 && [greetings].flat().some((g) => flat(g).includes(s));
 };
 
+/** The question the agent has now asked twice in a row, if it has. */
+export function repeatedQuestion(agentLines: string[]): string | null {
+  const ask = (t: string) => plain(t).match(/[^.?!]*\?\s*$/)?.[0].trim() ?? "";
+  const bag = (t: string) => new Set(t.toLowerCase().replace(/[^a-z ]/g, "").split(/\s+/).filter((w) => w.length > 2));
+  const [a, b] = agentLines.slice(-2).map(ask);
+  if (!a || !b) return null;
+  const x = bag(a), y = bag(b), both = [...x].filter((w) => y.has(w)).length;
+  return x.size >= 3 && both / Math.max(x.size, y.size) >= 0.6 ? b : null;
+}
+
 // ── Did it really ask? ──────────────────────────────────────────────────
 const QUESTIONS: { need: string; asked: RegExp; offered: RegExp; when?: (c: AskContext) => boolean }[] = [
   { need: "whether it's a home or a business", asked: /\b(?:home|house|apartment)\b[^.?!]*\b(?:business|office|commercial)\b|\bbusiness\b[^.?!]*\bhome\b/i, offered: /\b(?:my|our|the|a|it's a|it's my) (?:own )?(?:home|house|apartment|condo|townhouse|brownstone)\b|\bat home\b/i },

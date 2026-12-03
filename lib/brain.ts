@@ -13,7 +13,7 @@ import { z } from "zod";
 import { fireAlert } from "./alerts";
 import { buildInstructions, GREETING, OLD_GREETINGS } from "./prompt";
 import { checkAddress } from "./address";
-import { claimsBooked, claimsChanged, inSpanish, isEcho, isQuietNote, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
+import { claimsBooked, claimsChanged, inSpanish, isEcho, isQuietNote, repeatedQuestion, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
 import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, heardZip, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
 import { sql } from "./db";
 import * as fsm from "./servicetitan";
@@ -186,6 +186,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     offered: call.state.offered ?? [],
     callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : "not_on_file") : null,
     maybeKnown: !!call.state.maybe?.known, prioritySaid: messages.some((m) => m.role === "assistant" && /\bpriority\b/i.test(m.content)),
+    repeating: quiet ? null : repeatedQuestion(messages.filter((m) => m.role === "assistant").map((m) => m.content)),
     addressUnconfirmed: addressUnconfirmed(call.state.address, messages) ? call.state.address!.street : null,
     addressSaid: messages.some((m) => m.role === "assistant" && /\bon file\b|been out to your home/i.test(m.content)),
     addressCheck: pendingAddressCheck(call.state.address, messages, call.facts.zip ? String(call.facts.zip) : ""), askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,

@@ -18,7 +18,7 @@ HOW YOU TALK
 - Say phone numbers and ZIP codes one digit at a time.
 
 WHAT TO FIND OUT, in this order unless they've already said it
-1. Who you're speaking with: their own first and last name. The greeting already asked. If they opened with the problem instead, acknowledge it in a few words, then ask who you're speaking with. Ask this even when the account is under someone else: the technician needs to know who they'll meet.
+1. Who you're speaking with. The greeting already asked. Take the name as you heard it and move on: names are often misheard on the phone, so don't try to get it perfect now. The first name they say is their first name. If they correct you ("It's Tucker"), say "Sorry about that, Tucker" and carry on with that name. Never put two guesses together into one name, and never ask for the name twice in a row. If they opened with the problem instead, acknowledge it in a few words, then ask who you're speaking with. Before booking, if you don't have a clear last name, ask them to spell it.
 2. Their address: say "Thanks, [first name]. Can you give me your address?" You need the street address, unit and ZIP. RIGHT NOW below then says if it's outside our area, whether it's on file, and whether it's a real address. Don't ask if they're a member or have used us before. If the account is under someone else, that name goes in account_name, never in name.
 3. The problem, and when it started.
 4. Home or business.
@@ -73,7 +73,7 @@ If they'd rather speak English, just switch. When they're done, thank them and u
 
 export type PromptContext = {
   now: Date; callerPhone: string | null; callerIdMatch: CustomerMatch[]; facts: Record<string, unknown>;
-  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; addressUnconfirmed?: string | null; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
+  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; repeating?: string | null; addressUnconfirmed?: string | null; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
   offered: { id: string; label: string }[]; prepared: { readBack: string; label: string; street: string } | null;
 };
 
@@ -110,6 +110,8 @@ export function buildInstructions(c: PromptContext) {
   if (c.visitId) parts.push(`The visit is already booked (${c.visitId}). Don't book again. To change it, use create_callback.`);
   if (c.askHome) parts.push("You don't know yet if this is a home or a business. Ask that next.");
   if (c.outsideZip && !c.visitId) parts.push(`OUTSIDE OUR AREA: the ZIP we heard is ${sayDigits(c.outsideZip)}. Stop collecting details and don't search for times. If you haven't checked it with them yet, say that ZIP looks outside our area, that we serve Manhattan, Brooklyn and Queens, and ask if you heard it right. If they've said it's right, say sorry, we can't come out there, and suggest calling a local company. If they give a different ZIP, use that one.`);
+  // Caught in code: the same question twice in a row means the caller is answering something else.
+  if (c.repeating) parts.push(`YOU'VE ASKED THE SAME THING TWICE IN A ROW: "${c.repeating}" Don't ask it a third time now. Respond to what they just said. If they're correcting you, accept it. Then ask it a different way, or move to the next thing and come back to it.`);
   if (c.callback) parts.push(`A CALLBACK IS ALREADY REQUESTED (${c.callback.replaceAll("_", " ")}). Don't request it again unless the reason changes.`);
   return parts.join("\n");
 }
