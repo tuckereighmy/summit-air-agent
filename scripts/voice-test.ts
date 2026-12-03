@@ -89,7 +89,7 @@ async function call(id: string, interrupt: boolean) {
   const sorted = [...waits].sort((a, b) => a - b);
   console.log(`\n[${id}] ended: ${closing}\n  waits (caller stops talking to first sound): middle ${((sorted[Math.floor(sorted.length / 2)] ?? 0) / 1000).toFixed(2)}s, longest ${((sorted.at(-1) ?? 0) / 1000).toFixed(2)}s, over ${sorted.length} replies`);
   console.log(`  saved: urgency=${row?.urgency} outcome=${row?.outcome} visit=${visit ? `${visit.name}, ${visit.street}${visit.unit ? " " + visit.unit : ""}, ${visit.zip}, ${visit.phone}, ${visit.issue_type}, ${visit.member_status}` : "none"}`);
-  console.log(`  alerts: ${JSON.stringify(alerts)}\n  times the agent stopped when talked over: ${cleared}\n  errors: ${JSON.stringify(errs).slice(0, 400)}`);
+  console.log(`  alerts: ${JSON.stringify(alerts)}\n  talked over: ${interrupted ? (lines.some((l) => /\[cut off\]/.test(l.text)) ? "yes, and the agent stopped" : "yes, but the agent kept going") : "not tried"}\n  errors: ${JSON.stringify(errs).slice(0, 400)}`);
   // How did numbers really sound?
   for (const l of lines.filter((x) => x.who === "casey" && /\b(zero|one|two|three|four|five|six|seven|eight|nine)( (zero|one|two|three|four|five|six|seven|eight|nine)){2,}|nine one one|between/i.test(x.text) && x.audio?.length).slice(0, 4)) console.log(`  SAID    ${l.text.slice(0, 200)}\n  SOUNDED ${(await listen(Buffer.concat(l.audio!))).slice(0, 220)}`);
 }

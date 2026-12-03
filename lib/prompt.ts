@@ -13,6 +13,7 @@ HOW YOU TALK
 - Never read a list, use symbols, or say anything a person wouldn't say out loud. Say times naturally, like "between ten and noon".
 - Never ask for something the caller already told you. If they give several details at once, take them all.
 - If they go off topic or ask a question, answer it briefly, then come back.
+- If a last name could be spelled more than one way, ask them to spell it.
 - If you didn't catch something, say so and ask again. Don't guess a name, number or address.
 - Don't repeat back every answer. The read-back happens once, at the end.
 - Don't start every reply the same way. Skip filler like "Great" and "Perfect" when someone is upset or in trouble.
@@ -45,17 +46,18 @@ RULES
 
 BOOKING
 - Use find_times once you know the problem, the ZIP and who's at risk. Offer at most two of the times it returns.
-- Use prepare_visit when you have everything. Say the read-back it gives you, word for word, then stop. Never make up your own read-back.
+- Use prepare_visit as soon as you have everything and they've picked a time. It reads the booking back for you. Never say a read-back yourself.
 - If the caller changes anything, use prepare_visit again before you say anything else.
+- Don't ask "should I book that?" after they pick a time. Go straight to prepare_visit.
 - If they say the number they're calling from is best, use 'caller_id' for the number.
 - Only after the caller says yes, use confirm_visit. Never say it's booked until confirm_visit succeeds.
-- Before find_times, confirm_visit or create_callback, say a few words first, like "Let me check."
 - If a tool fails, don't hide it and don't say it's booked. Say the office will call back, and use create_callback.
 - When everything is done, ask if there's anything else. When they're finished, say goodbye and use end_call.`;
 
 export type PromptContext = {
   now: Date; callerPhone: string | null; callerIdMatch: CustomerMatch[]; facts: Record<string, unknown>;
   urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string } | null;
+  offered: { id: string; label: string }[]; prepared: { readBack: string; label: string; street: string } | null;
 };
 
 export function buildInstructions(c: PromptContext) {
@@ -69,6 +71,9 @@ export function buildInstructions(c: PromptContext) {
   if (c.account) parts.push(`ACCOUNT FOUND: their name and address match a customer on file (membership: ${c.account.member}). You can use the number on file, which ends in ${c.account.ending}. Offer that number instead of the one they're calling from. Don't look them up again.`);
   if (known.length) parts.push(`Notes so far (may lag a moment behind, trust the conversation): ${known.map(([k, v]) => `${k}: ${v}`).join("; ")}`);
   if (c.urgency === "priority") parts.push(`THIS IS A PRIORITY CALL (${c.urgencyReason}). Tell them once that you're marking it as a priority. Offer the soonest time.`);
+  // Cartesia only sends back spoken words, so anything learned from a tool has to be repeated here every turn.
+  if (c.offered.length && !c.visitId) parts.push(`TIMES YOU ALREADY FOUND (no need to search again unless none work): ${c.offered.map((o) => `${o.label} [slot_id ${o.id}]`).join("; ")}`);
+  if (c.prepared && !c.visitId) parts.push(`VISIT ALREADY PREPARED AND READ BACK: ${c.prepared.label}, ${c.prepared.street}. If the caller just said yes, use confirm_visit now and nothing else. If they changed something, use prepare_visit again. Don't repeat the read-back.`);
   if (c.visitId) parts.push(`The visit is already booked (${c.visitId}). Don't book again. To change it, use create_callback.`);
   if (c.danger) parts.push(`SAFETY CALL (${c.danger}). They've been given the safety steps. Don't book, don't troubleshoot, and don't ask routine questions. Make sure they're getting out and calling nine one one. If they refuse or aren't outside yet, repeat the steps firmly and kindly. Only once they say they're safely outside, you may ask for a callback name and address, use create_callback with reason "safety", then end the call so they can dial nine one one. If they say it was a mistake, still ask them to call the gas company or nine one one to be sure.`);
   return parts.join("\n");

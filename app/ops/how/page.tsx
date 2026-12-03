@@ -14,7 +14,7 @@ export default function How() {
         {!tests ? <Empty>No saved run.</Empty> : <><p className="mb-2 text-sm text-zinc-500">By text, not by phone. {when(tests.ranAt)}, version {tests.version}, {tests.model}.</p><ul className="divide-y divide-zinc-100">{tests.results.map((r: any) => <li className="py-2 text-sm" key={r.id}><Pill tone={r.pass ? "green" : "red"}>{r.pass ? "Passed" : "Failed"}</Pill> <span className="ml-2 font-medium">{r.id}</span> <span className="text-zinc-500">{r.checks?.filter((c: any) => !c.pass).map((c: any) => c.name).join("; ")}</span></li>)}</ul></>}
       </Card>
       <Card title="Safety scripts, word for word">{Object.entries(DANGER_SCRIPT).map(([k, v]) => <p className="py-1 text-sm" key={k}><strong>{k.replace("_", " ")}:</strong> {v}</p>)}</Card>
-      <Card title="The AI's instructions"><pre className="whitespace-pre-wrap text-sm">{buildInstructions({ now: new Date(), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null })}</pre></Card>
+      <Card title="The AI's instructions"><pre className="whitespace-pre-wrap text-sm">{buildInstructions({ now: new Date(), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null, offered: [], prepared: null })}</pre></Card>
       <Card title="Backup instructions, used only if our code is down"><pre className="whitespace-pre-wrap text-sm">{BACKUP_INSTRUCTIONS}</pre></Card>
     </Shell>
   );

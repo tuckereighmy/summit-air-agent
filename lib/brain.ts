@@ -29,7 +29,7 @@ export type TurnInput = {
 export type TurnEvents = { text: (t: string) => void; toolCall: (name: string, args: unknown) => void; done?: () => void };
 
 export const VERSION = `${(process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7)}-${createHash("sha1")
-  .update(buildInstructions.toString() + buildInstructions({ now: new Date(0), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null }))
+  .update(buildInstructions.toString() + buildInstructions({ now: new Date(0), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null, offered: [], prepared: null }))
   .digest("hex").slice(0, 5)}`;
 
 const notesSchema = z.object({
@@ -81,9 +81,11 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     return;
   }
 
-  const call = await store.openCall(callId, { source: input.source, callerId: input.callerId, version: VERSION });
-  const callerPhone = phoneDigits(input.callerId ?? call.caller_id);
-  const callerIdMatch = await fsm.findByPhone(callerPhone).catch(() => []);
+  const callerPhone = phoneDigits(input.callerId);
+  const [call, callerIdMatch] = await Promise.all([
+    store.openCall(callId, { source: input.source, callerId: input.callerId, version: VERSION }),
+    fsm.findByPhone(callerPhone).catch(() => []),
+  ]);
   // Find their account ourselves once we have a name and an address that agree. The model doesn't have to remember to.
   if (!call.state.lookup?.customerId && !call.state.danger && call.facts.name && (call.facts.street || call.facts.zip)) {
     const [first, ...rest] = String(call.facts.name).trim().toLowerCase().split(/\s+/); const last = rest.at(-1);
@@ -108,16 +110,18 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     now, callerPhone, callerIdMatch, facts: call.facts, urgency: call.urgency, urgencyReason: call.urgency_reason,
     visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
     account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)) } : null,
+    offered: call.state.offered ?? [],
+    prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
   });
-  let full = "", firstMs = 0, escalated = false;
+  let full = "", firstMs = 0, escalated = false, finished = false;
   const out = digitSpeaker((t) => { if (!firstMs) firstMs = since(); full += t; ev.text(t); });
-  const say = (t: string) => { if (t && !escalated) out.push(t); };
+  const say = (t: string) => { if (t && !escalated && !finished) out.push(t); };
 
   try {
     const tools: Record<string, any> = makeTools({ input, call, turn, said, lastAgent, callerPhone, callerIdMatch, now, log, onDanger: (d) => {
       if (!alreadyWarned) { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + DANGER_SCRIPT[d]); out.flush(); }
       escalated = true;
-    } });
+    }, onReadBack: (line) => { out.flush(); say((full && !/\s$/.test(full) ? " " : "") + line); out.flush(); finished = true; } });
     // Silence is never a yes: nothing can be looked up or booked on a quiet turn.
     if (quiet) for (const k of Object.keys(tools)) delete tools[k];
     if (call.state.danger) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member", "report_danger"]) delete tools[k];
@@ -126,11 +130,13 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     const result = streamText({
       model: gateway(REPLY_MODEL), instructions, tools, temperature: 0.4, maxOutputTokens: 260, maxRetries: 1,
       messages: messages.length ? messages.map((m) => (m.role === "user" && isQuietNote(m.content) ? { ...m, content: "(Silence on the line. In a few words, check they're still there. If they were answering a question, gently repeat it.)" } : m)) : [{ role: "user", content: "(The call just connected.)" }],
-      stopWhen: isStepCount(5), abortSignal: signal,
+      stopWhen: [isStepCount(5), () => finished || escalated], abortSignal: signal,
     });
     let pendingEnd: { name: string; args: unknown } | null = null;
     for await (const part of result.stream) {
       if (part.type === "text-delta") say(part.text);
+      // Never leave the caller in silence while a tool runs.
+      else if (part.type === "tool-input-start" && !full.trim() && FILLER[part.toolName]) { say(`${pick(FILLER[part.toolName], turn)} `); }
       else if (part.type === "finish-step") say(" ");
       else if (part.type === "tool-call" && input.passThrough.some((p) => p.name === part.toolName)) pendingEnd = { name: part.toolName, args: part.input };
       else if (part.type === "error") throw part.error;
@@ -153,6 +159,15 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
 }
 
 const background = (input: TurnInput, p: Promise<unknown>) => void (input.pending ??= []).push(p.catch((e) => console.error("background", e?.message)));
+
+const FILLER: Record<string, string[]> = {
+  find_times: ["Let me check our times.", "Let me see what's open."],
+  prepare_visit: ["Okay.", "All right."],
+  confirm_visit: ["Okay, booking that now.", "Great, one moment."],
+  create_callback: ["Okay, let me set that up."],
+  lookup_member: ["Let me look that up."],
+};
+const pick = (list: string[], n: number) => list[n % list.length];
 
 async function markDanger(callId: string, danger: Danger, said: string, input: TurnInput) {
   const { urgency, reason } = rateUrgency({ danger, now: new Date() });
@@ -201,7 +216,7 @@ async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, no
 
 function makeTools(c: {
   input: TurnInput; call: store.CallRow; turn: number; said: string; lastAgent: string; callerPhone: string | null; callerIdMatch: fsm.CustomerMatch[]; now: Date;
-  log: (k: string, d: unknown, ms?: number) => void; onDanger: (d: Danger) => void;
+  log: (k: string, d: unknown, ms?: number) => void; onDanger: (d: Danger) => void; onReadBack: (line: string) => void;
 }) {
   const { input, call, turn, said, log, now } = c;
   const state = call.state;
@@ -314,7 +329,7 @@ function makeTools(c: {
         const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
         const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, and we'll reach you at the number ending in ${sayDigits(phone!.slice(-4))}. Is that all right?`;
         // If the agent already read back this exact address, time and number, and the caller said yes, don't make them hear it twice.
-        const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const flat = (t: string) => t.toLowerCase().replace(/\b12\s*am\b/g, "midnight").replace(/\b12\s*pm\b/g, "noon").replace(/[^a-z0-9]/g, "");
         const heard = flat(unsayDigits(c.lastAgent)), hours = flat(slot.label.slice(slot.label.indexOf("between"))), day = flat(slot.label.split(",")[1] ?? slot.label);
         const alreadyRead = [flat(a.street), hours, day, phone!.slice(-4), ...(a.unit ? [flat(a.unit)] : [])].every((x) => heard.includes(x));
         const saidYes = /^\s*(uh[, ]*|um[, ]*)?(yes|yeah|yep|yup|correct|that'?s right|right|perfect|sounds good|sure|okay|ok)\b/i.test(said) && !/\b(but|actually|wait|except|no|not|change|wrong)\b/i.test(said);
@@ -323,7 +338,9 @@ function makeTools(c: {
           return { ready: true, note: "They already heard this read back and said yes. Use confirm_visit now. Don't read it back again." };
         }
         await save({ prepared: { turn, readBack, visit } });
-        return { ready: true, say_this: readBack };
+        // Code says the read-back, so it's always exactly what will be saved.
+        c.onReadBack(readBack);
+        return { ready: true, note: "The read-back was just spoken. Stop and wait for their answer." };
       }),
     }),
 

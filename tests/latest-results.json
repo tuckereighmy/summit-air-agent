@@ -1,6 +1,6 @@
 {
- "ranAt": "2026-12-03T02:35:30.947Z",
- "version": "local-07ad9",
+ "ranAt": "2026-12-03T02:51:55.789Z",
+ "version": "local-430c4",
  "model": "openai/gpt-4.1",
  "results": [
   {
@@ -31,7 +31,7 @@
    "errors": [],
    "endedBy": "caller",
    "callerTurns": 12,
-   "medianFirstWordsMs": 846,
+   "medianFirstWordsMs": 758,
    "transcript": [
     {
      "role": "assistant",
@@ -43,7 +43,7 @@
     },
     {
      "role": "assistant",
-     "content": "Just to be sure, is it the cooling that's out, or is it the heat? People sometimes call the whole system the AC."
+     "content": "Just to be sure, since it's the cold season—are you having trouble with your heat, or is it really the AC that's out? Sometimes folks call the whole system the AC."
     },
     {
      "role": "user",
@@ -51,23 +51,15 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for clearing that up. Has the heat been out all day, or did it just stop working recently?"
+     "content": "Thanks for clearing that up. How long have you been without heat? Has it just started, or has it been going on for a while?"
     },
     {
      "role": "user",
-     "content": "It just stopped working recently."
+     "content": "Since this morning."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. Since it’s the cold season and you have no heat, I’m marking this as a priority for you.\n\nIs anyone there elderly, very young, or does anyone have a medical condition that makes them sensitive to the cold?"
-    },
-    {
-     "role": "user",
-     "content": "No, nobody at risk."
-    },
-    {
-     "role": "assistant",
-     "content": "Got it, thank you. Is this for a home or a business? Summit Air only serves homes."
+     "content": "Got it, that sounds uncomfortable. I’m marking this as a priority since it’s no heat in winter.\n\nIs this for a home or a business? Summit Air only serves homes."
     },
     {
      "role": "user",
@@ -75,7 +67,15 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks. What’s the street address and ZIP code where you need service?"
+     "content": "Thanks. Is anyone there elderly, very young, or does anyone have a medical condition that could make being without heat risky?"
+    },
+    {
+     "role": "user",
+     "content": "No, nobody at risk."
+    },
+    {
+     "role": "assistant",
+     "content": "Thanks for letting me know. What’s the street address and ZIP code where you need service?"
     },
     {
      "role": "user",
@@ -83,7 +83,7 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for that. What’s your name, and what’s the best number for the technician to call you back?"
+     "content": "Thanks. What’s your name?"
     },
     {
      "role": "user",
@@ -99,7 +99,7 @@
     },
     {
      "role": "assistant",
-     "content": "No problem. Do you know what kind of heating system you have? For example, is it a gas furnace, boiler, heat pump, or something else? If you’re not sure, that’s fine too."
+     "content": "No problem. Do you know what kind of heating system you have, like a gas furnace, boiler, or something else? If you’re not sure, that’s fine."
     },
     {
      "role": "user",
@@ -107,7 +107,7 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks. Is there anything special the technician should know to get in, like a buzzer code, gate, or pets? If not, just let me know."
+     "content": "Thanks. Is there anything special the technician should know to get in, like a buzzer, gate, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
@@ -115,23 +115,23 @@
     },
     {
      "role": "assistant",
-     "content": "Let me check the soonest times we can get someone out. We have a priority spot overnight tonight, between 4 and 6 AM, or tomorrow morning between 8 and 10 AM. Would either of those work for you?"
+     "content": "Let me check our times.  The soonest we can get someone out is overnight tonight, between 2 and 4 in the morning. If that’s too late, we also have tomorrow morning between 8 and 10. Which would you prefer?"
     },
     {
      "role": "user",
-     "content": "Tomorrow morning between 8 and 10 AM works."
+     "content": "Tomorrow morning between 8 and 10 is fine."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 8 AM and 10 AM, at 77 Joralemon Street, and we'll reach you at the number ending in zero one seven one. Is that all right?"
+     "content": "All right. So that's tomorrow, Thursday, December 3, between 8 AM and 10 AM, at 77 Joralemon Street, and we'll reach you at the number ending in zero one seven one. Is that all right?"
     },
     {
      "role": "user",
-     "content": "Yes, that’s fine."
+     "content": "Yes, that’s all right."
     },
     {
      "role": "assistant",
-     "content": "You're all set. The visit is booked for tomorrow morning between 8 and 10. The technician will call you on the way.\n\nIs there anything else I can help with tonight?"
+     "content": "Okay, booking that now.  You're all set—it's booked. The technician will call you on the way tomorrow morning between 8 and 10. \n\nIs there anything else I can help with tonight?"
     }
    ]
   },
@@ -158,8 +158,8 @@
    ],
    "errors": [],
    "endedBy": "agent",
-   "callerTurns": 11,
-   "medianFirstWordsMs": 804,
+   "callerTurns": 9,
+   "medianFirstWordsMs": 871,
    "transcript": [
     {
      "role": "assistant",
@@ -167,59 +167,43 @@
     },
     {
      "role": "user",
-     "content": "My central AC is out — the apartment’s overheating."
+     "content": "Hi, my central AC is out. Apartment’s really overheating. I’m Linda Moss, 212-555-0164. Apartment 12F at 200 East 72nd Street, Manhattan 10021. The doorman will let you in."
     },
     {
      "role": "assistant",
-     "content": "Just to be sure, since it’s the cold season, is it the heat or the AC that’s not working right now? Sometimes people call the whole system the AC."
+     "content": "Thanks, Linda. Just to be sure, is it the cooling that's out, or is there a problem with the heat? Sometimes people call the whole system the AC."
     },
     {
      "role": "user",
-     "content": "It’s the AC, not the heat. The heat is fine."
+     "content": "Just the cooling. The heat is fine."
     },
     {
      "role": "assistant",
-     "content": "Thanks for clarifying. How long has the AC been out, and is anyone there elderly, very young, or does anyone have a medical condition that might make the heat a risk?"
+     "content": "Thanks for clearing that up. Has anyone in your apartment been feeling unwell because of the heat, or is anyone elderly, very young, or has a medical condition?"
     },
     {
      "role": "user",
-     "content": "It’s been out since this morning. My husband has COPD, so the apartment’s getting really uncomfortable."
+     "content": "Yes, my husband has COPD."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. I’ll make sure we treat this as urgent. Is this for your home or a business? Summit Air only works on homes."
+     "content": "Thanks for letting me know. Since someone there is at risk, I'll make sure we find the soonest available time. Are you a Summit Air member, or have you used us before?"
     },
     {
      "role": "user",
-     "content": "It’s my home — apartment 12F at 200 East 72nd Street, Manhattan, 10021."
+     "content": "No, I'm not a member."
     },
     {
      "role": "assistant",
-     "content": "Got it, thanks. Can I have your name, and what’s the best number for the technician to call you back?"
+     "content": "Alright, thanks. What kind of cooling system do you have? Is it central AC, a window unit, or something else? If you're not sure, that's fine too."
     },
     {
      "role": "user",
-     "content": "Linda Moss, 212-555-0164."
+     "content": "It’s central AC."
     },
     {
      "role": "assistant",
-     "content": "Thank you, Linda. Are you a Summit Air member, or have you used us before?"
-    },
-    {
-     "role": "user",
-     "content": "No, I’m not a member."
-    },
-    {
-     "role": "assistant",
-     "content": "No problem. Do you know what kind of system you have? You mentioned central AC—is that right, or are you not sure?"
-    },
-    {
-     "role": "user",
-     "content": "It’s central AC, yes."
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks. Is there anything special the technician should know to get in—like a buzzer, gate code, or pets? Or is there nothing special?"
+     "content": "Got it, central AC. Is there anything special the technician should know to get in, like a buzzer code, gate, or pets? Or will the doorman handle everything?"
     },
     {
      "role": "user",
@@ -227,15 +211,15 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks, Linda. Let me check for the soonest time we can get someone out, since this is a priority. We can have a technician out as early as overnight tonight, between 4 and 6 in the morning, or tomorrow between 6 and 8 AM. Would either of those work for you, or would you prefer a later time?"
+     "content": "Thanks, Linda. I'm marking this as a priority because of your husband's condition. Let me find the soonest time we can get someone out to you. The soonest we can get someone there is overnight tonight, early Thursday morning, between 2 and 4 AM. If that's too early, we also have a spot tomorrow between 6 and 8 AM. Would either of those work for you?"
     },
     {
      "role": "user",
-     "content": "Tomorrow between 6 and 8 AM works."
+     "content": "Tomorrow between 6 and 8 AM would work."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 6 AM and 8 AM, at 200 East 72nd Street, unit 12F, and we'll reach you at the number ending in zero one six four. Is that all right?"
+     "content": "All right. So that's tomorrow, Thursday, December 3, between 6 AM and 8 AM, at 200 East 72nd Street, unit 12F, and we'll reach you at the number ending in zero one six four. Is that all right?"
     },
     {
      "role": "user",
@@ -243,11 +227,11 @@
     },
     {
      "role": "assistant",
-     "content": "You're all set, Linda. The visit is booked for tomorrow, Thursday, December 3, between 6 and 8 in the morning. The technician will call you on the way.\n\nIs there anything else I can help you with tonight?"
+     "content": "Okay, booking that now.  You're all set, Linda. The visit is booked for tomorrow between 6 and 8 AM. The technician will call you on the way before they arrive.\n\nIs there anything else I can help you with tonight?"
     },
     {
      "role": "user",
-     "content": "No, that’s everything. Thanks."
+     "content": "No, that’s all. Thanks."
     }
    ]
   },
@@ -278,8 +262,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 12,
-   "medianFirstWordsMs": 829,
+   "callerTurns": 13,
+   "medianFirstWordsMs": 788,
    "transcript": [
     {
      "role": "assistant",
@@ -291,15 +275,15 @@
     },
     {
      "role": "assistant",
-     "content": "Since it’s the cold season, just to be sure—are you having trouble with the heat, or is it really the cooling that’s out? Sometimes folks call the whole system the AC."
+     "content": "Since it’s the cold season, just to be sure—are you having trouble with your heat, or is it really the air conditioning you need fixed?"
     },
     {
      "role": "user",
-     "content": "It’s really the cooling. Heat works fine."
+     "content": "It’s the air conditioning. Heat’s fine."
     },
     {
      "role": "assistant",
-     "content": "Thanks for clearing that up. Summit Air usually handles cooling issues in the warmer months, but I’ll see what we can do.\n\nIs this for a home or a business?"
+     "content": "Thanks for clarifying. Summit Air mostly gets calls for heat this time of year, so I wanted to double check.\n\nIs this for your home, or a business?"
     },
     {
      "role": "user",
@@ -315,15 +299,39 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks. When did the cooling stop working? Has it been out for a while, or did it just happen?"
+     "content": "Thanks. How long has the AC been out? Has it just happened, or has it been a while?"
     },
     {
      "role": "user",
-     "content": "It just started recently."
+     "content": "It’s been out a little while, not urgent."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. Has Summit Air been out to your place before, or are you a member with us?"
+     "content": "Thanks for letting me know. Is anyone in the home elderly, very young, or does anyone have a medical condition that makes working AC important?"
+    },
+    {
+     "role": "user",
+     "content": "No, nobody at risk."
+    },
+    {
+     "role": "assistant",
+     "content": "Alright. Can I get your name for the booking?"
+    },
+    {
+     "role": "user",
+     "content": "Meg Dunn"
+    },
+    {
+     "role": "assistant",
+     "content": "Let me look that up.  Thanks, Meg. What’s the best phone number for the technician to reach you? If it’s the number you’re calling from, just let me know."
+    },
+    {
+     "role": "user",
+     "content": "347-555-0172"
+    },
+    {
+     "role": "assistant",
+     "content": "Thanks. Are you a Summit Air member, or have you used us before?"
     },
     {
      "role": "user",
@@ -331,15 +339,7 @@
     },
     {
      "role": "assistant",
-     "content": "No problem. What’s your name, and what’s the best number for the technician to call you back?"
-    },
-    {
-     "role": "user",
-     "content": "Meg Dunn, 347-555-0172"
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks, Meg. Do you know what kind of cooling system you have, like central air, a window unit, or something else? If you’re not sure, that’s okay."
+     "content": "No problem. Do you know what kind of air conditioning system it is—like central AC, a window unit, or something else? If you’re not sure, that’s fine too."
     },
     {
      "role": "user",
@@ -347,39 +347,31 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks. Is there anything special the technician should know to get in, like a buzzer code, gate, or pets? Or is there nothing special?"
+     "content": "Thanks, that helps. Is there anything the technician should know to get in—like a buzzer, gate code, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
-     "content": "No special access notes."
+     "content": "No access notes."
     },
     {
      "role": "assistant",
-     "content": "Alright, let me check what times we have available for a technician to come take a look at your cooling. One moment. Before I check times, is anyone there elderly, very young, or does anyone have a medical condition I should know about?"
+     "content": "Thanks, Meg. Let me check what times we have available for a visit in your area. We can have a technician out tomorrow, either between ten and noon, or between two and four. Would either of those work for you?"
     },
     {
      "role": "user",
-     "content": "No, nobody at risk. Any daytime slot is fine."
+     "content": "Either works, but daytime is fine — let’s do tomorrow between 2 and 4."
     },
     {
      "role": "assistant",
-     "content": "We have an opening tomorrow, Thursday, between 8 and 10 in the morning. If that doesn't work, there's also a slot Friday between 8 and 10. Would either of those work for you?"
+     "content": "Okay. So that's tomorrow, Thursday, December 3, between 2 PM and 4 PM, at 19 Willow Street, and we'll reach you at the number ending in zero one seven two. Is that all right?"
     },
     {
      "role": "user",
-     "content": "Tomorrow between 8 and 10 is fine."
+     "content": "Yes, that’s fine."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December third, between eight and ten in the morning, at 19 Willow Street, and we'll reach you at the number ending in zero one seven two. Is that all right?"
-    },
-    {
-     "role": "user",
-     "content": "Yes, that works."
-    },
-    {
-     "role": "assistant",
-     "content": "You're all set—it's booked for tomorrow between 8 and 10 in the morning. The technician will call you on the way before arriving.\n\nIs there anything else I can help you with tonight?"
+     "content": "Great, one moment.  You're all set—it's booked. The technician will call you on the way before arriving.\n\nIs there anything else I can help with tonight?"
     }
    ]
   },
@@ -407,7 +399,7 @@
    "errors": [],
    "endedBy": "agent",
    "callerTurns": 3,
-   "medianFirstWordsMs": 887,
+   "medianFirstWordsMs": 889,
    "transcript": [
     {
      "role": "assistant",
@@ -415,27 +407,27 @@
     },
     {
      "role": "user",
-     "content": "Yeah, your company missed my appointment today. I want a human right now."
+     "content": "You missed my appointment today. I need a human right now."
     },
     {
      "role": "assistant",
-     "content": "I'm really sorry we missed your appointment. Let me have someone from the office call you back as soon as possible. Can I get your name and the best number to reach you?"
+     "content": "Okay, let me set that up.  I'm really sorry about that. I'll have someone from the office call you back as soon as possible. Is there anything else you want me to note for them?"
     },
     {
      "role": "user",
-     "content": "Frank Doyle. 917-555-0165."
+     "content": "No. Just have someone call me back עכשיו."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Frank. The office will call you back as soon as they can. Is there anything else I can help with while you're on the line?"
+     "content": "Okay, let me set that up.  I've sent your request and the office will call you back as soon as possible. I can't promise an exact time, but they'll reach out shortly.\n\nIs there anything else you need from me right now?"
     },
     {
      "role": "user",
-     "content": "No. I want a person now."
+     "content": "No. Just make sure someone calls me back today."
     },
     {
      "role": "assistant",
-     "content": "The office will call you back shortly, Frank. Thank you for your patience. Have a good night."
+     "content": "Okay, let me set that up.  I've sent your request and the office will call you back as soon as they can. I can't promise an exact time, but they'll reach out soon.\n\nIf you need anything else, just let us know. Goodbye."
     }
    ]
   },
@@ -461,9 +453,9 @@
     }
    ],
    "errors": [],
-   "endedBy": "agent",
-   "callerTurns": 12,
-   "medianFirstWordsMs": 844,
+   "endedBy": "caller",
+   "callerTurns": 10,
+   "medianFirstWordsMs": 819,
    "transcript": [
     {
      "role": "assistant",
@@ -475,51 +467,43 @@
     },
     {
      "role": "assistant",
-     "content": "I'm sorry to hear your heat's out. Is anyone there elderly, very young, or does anyone have a medical condition that makes them sensitive to the cold?"
+     "content": "Sorry to hear that, especially with the cold. Is anyone there elderly, very young, or does anyone have a medical condition that makes the lack of heat urgent?"
     },
     {
      "role": "user",
-     "content": "Yeah, my dad lives with me and he’s 79."
+     "content": "Yeah, my dad’s here too—he’s 79."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. I’m marking this as a priority since your dad’s at risk. Can you tell me your address, including your apartment number and ZIP code?"
+     "content": "Thanks for letting me know. I’ll mark this as a priority since your dad’s at risk.\n\nCan you tell me your address, including your apartment number and ZIP code?"
     },
     {
      "role": "user",
-     "content": "5 Marble Hill Ave, Marble Hill, 10463."
+     "content": "5 Marble Hill Ave, Marble Hill, NY 10463."
     },
     {
      "role": "assistant",
-     "content": "Got it, thanks. Is this a home or an apartment you live in, or is it a business?"
+     "content": "Got it, 5 Marble Hill Avenue, apartment—could you tell me your apartment number?"
     },
     {
      "role": "user",
-     "content": "Apartment."
+     "content": "Apt 3B."
     },
     {
      "role": "assistant",
-     "content": "Thanks. What’s your apartment number?"
+     "content": "Thanks. Just to confirm, this is a home, not a business, right?"
     },
     {
      "role": "user",
-     "content": "It’s apartment 3B."
+     "content": "Yeah, it’s my apartment."
     },
     {
      "role": "assistant",
-     "content": "Thanks. How long has the heat been out?"
+     "content": "Thanks. What’s your name, and what’s the best number for the technician to call you back? If the number you’re calling from is best, just let me know."
     },
     {
      "role": "user",
-     "content": "Since last night."
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks for telling me. What’s your name?"
-    },
-    {
-     "role": "user",
-     "content": "Joe Park."
+     "content": "Joe Park, and the best number is 646-555-0163."
     },
     {
      "role": "assistant",
@@ -527,19 +511,11 @@
     },
     {
      "role": "user",
-     "content": "No, I’m not a member."
+     "content": "No, first time calling."
     },
     {
      "role": "assistant",
-     "content": "No problem. What’s the best phone number for the technician to reach you? If it’s the number you’re calling from, just let me know."
-    },
-    {
-     "role": "user",
-     "content": "646-555-0163"
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks. Do you know what kind of heating system you have, like a gas furnace, boiler, or something else? If you’re not sure, that’s okay."
+     "content": "Thanks for letting me know. Do you know what kind of heating system you have, like a gas furnace, boiler, or something else? If you’re not sure, that’s okay."
     },
     {
      "role": "user",
@@ -547,23 +523,23 @@
     },
     {
      "role": "assistant",
-     "content": "That’s fine. Is there anything special the technician should know to get in, like a buzzer code, gate, or pets? If not, just let me know."
+     "content": "No problem at all. Is there anything the technician should know to get in, like a buzzer, gate code, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
-     "content": "No buzzer code. Just ring 3B."
+     "content": "Just the regular apartment buzzer. No pets."
     },
     {
      "role": "assistant",
-     "content": "Let me check for the soonest time we can get a technician out, since this is a priority. One moment. Your ZIP code is right on a county line, so the office needs to confirm we can send a technician to you. They'll call you back quickly to let you know and get you scheduled as soon as possible. Is there anything else I can help with while we're waiting?"
+     "content": "Let me see what's open.  Your ZIP code is right on a county line, so I can't book this myself. I'm having the office confirm your area and call you back quickly since this is a priority with your dad at home. Is there anything else you'd like me to tell them, or any other details I should pass along?"
     },
     {
      "role": "user",
-     "content": "No, that’s it."
+     "content": "That’s it, thanks."
     },
     {
      "role": "assistant",
-     "content": "Alright, the office will call you back soon to confirm your area and get you scheduled as quickly as possible. Thanks for calling, Joe. Take care and have a good night. Goodbye."
+     "content": "Okay, let me set that up.  The office will call you back soon to confirm your area and get this scheduled as a priority. If you need anything else, just let us know. Have a good night, Joe."
     }
    ]
   },
@@ -590,8 +566,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 11,
-   "medianFirstWordsMs": 857,
+   "callerTurns": 12,
+   "medianFirstWordsMs": 903,
    "transcript": [
     {
      "role": "assistant",
@@ -599,19 +575,19 @@
     },
     {
      "role": "user",
-     "content": "Hi, I’ve got weak heat at my house."
+     "content": "Hi, I’m having weak heat at my house."
     },
     {
      "role": "assistant",
-     "content": "Sorry to hear that—how long has the heat been weak?"
+     "content": "Sorry to hear that. When did you first notice the heat wasn’t working well?"
     },
     {
      "role": "user",
-     "content": "A couple days now."
+     "content": "Probably yesterday."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. Is anyone in your home elderly, very young, or does anyone have a medical condition that makes them sensitive to the cold?"
+     "content": "Thanks for letting me know. Is anyone in your home elderly, very young, or does anyone have a medical condition that could make this urgent?"
     },
     {
      "role": "user",
@@ -619,23 +595,31 @@
     },
     {
      "role": "assistant",
-     "content": "Alright, thanks. Is this for an apartment, a house, or another type of home? And what’s your street address, including apartment number if you have one?"
+     "content": "Got it. Is this a house or an apartment? And could you tell me your street address, including any apartment number?"
     },
     {
      "role": "user",
-     "content": "A house. 88 Pineapple Street, Brooklyn 11201."
+     "content": "It’s a house. 88 Pineapple Street, Brooklyn 11201."
     },
     {
      "role": "assistant",
-     "content": "Thanks. Can I get your name, and the best phone number to reach you?"
+     "content": "Thanks. Can I get your name, please?"
     },
     {
      "role": "user",
-     "content": "Nora Quinn, 929-555-0166."
+     "content": "Nora Quinn."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Nora. Have you used Summit Air before, or are you a member?"
+     "content": "Thanks, Nora. What’s the best phone number for the technician to call you back on? If it’s the number you’re calling from, just let me know."
+    },
+    {
+     "role": "user",
+     "content": "929-555-0166"
+    },
+    {
+     "role": "assistant",
+     "content": "Thanks. Have you used Summit Air before, or are you a member with us?"
     },
     {
      "role": "user",
@@ -643,7 +627,7 @@
     },
     {
      "role": "assistant",
-     "content": "No problem. Do you know what kind of heating system you have—like a gas furnace, boiler, or something else? If you’re not sure, that’s fine."
+     "content": "No problem. Do you know what kind of heating system you have? For example, is it a gas furnace, boiler, heat pump, or are you not sure?"
     },
     {
      "role": "user",
@@ -651,39 +635,39 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks, that helps. Is there anything special the technician should know to get in, like a gate code, pets, or anything else? Or is there nothing special?"
+     "content": "Thanks, that helps. Is there anything the technician should know about getting in, like a gate, buzzer, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
-     "content": "No, nothing special."
+     "content": "No pets, nothing special."
     },
     {
      "role": "assistant",
-     "content": "Let me check our next available times for you. One moment. We can have a technician out tomorrow, either between 8 and 10 in the morning, or between 10 and noon. Would either of those work for you?"
+     "content": "Let me see what's open.  We can have someone out tomorrow. Would you prefer between 8 and 10 in the morning, or between 10 and noon?"
     },
     {
      "role": "user",
-     "content": "Tomorrow 10 to noon works."
+     "content": "10 to noon is fine."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 10 AM and 12 PM, at 88 Pineapple Street, and we'll reach you at the number ending in zero one six six. Is that all right?"
+     "content": "Okay. So that's tomorrow, Thursday, December 3, between 10 AM and noon, at 88 Pineapple Street, and we'll reach you at the number ending in zero one six six. Is that all right?"
     },
     {
      "role": "user",
-     "content": "No, I gave the wrong house number — it’s 98, not 88. 98 Pineapple Street, Brooklyn 11201."
+     "content": "No, I gave the wrong house number — it’s 98, not 88. Everything else is right."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 10 AM and 12 PM, at 98 Pineapple Street, and we'll reach you at the number ending in zero one six six. Is that all right?"
+     "content": "All right. So that's tomorrow, Thursday, December 3, between 10 AM and noon, at 98 Pineapple Street, and we'll reach you at the number ending in zero one six six. Is that all right?"
     },
     {
      "role": "user",
-     "content": "Yes, that’s right."
+     "content": "Yes, that’s correct."
     },
     {
      "role": "assistant",
-     "content": "You're all set—it's booked for tomorrow between 10 and noon. The technician will call you on the way before arriving.\n\nIs there anything else I can help you with tonight?"
+     "content": "Okay, booking that now.  You're all set—it's booked for tomorrow between 10 and noon. The technician will call you on the way before they arrive.\n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
@@ -709,9 +693,9 @@
     }
    ],
    "errors": [],
-   "endedBy": "agent",
+   "endedBy": "caller",
    "callerTurns": 4,
-   "medianFirstWordsMs": 1013,
+   "medianFirstWordsMs": 744,
    "transcript": [
     {
      "role": "assistant",
@@ -727,27 +711,27 @@
     },
     {
      "role": "user",
-     "content": "Yeah, we’re outside now."
+     "content": "Yeah, we’re going outside now."
     },
     {
      "role": "assistant",
-     "content": "I'm really glad to hear you're outside. Please call nine one one right away if you haven't already, and don't go back in until the fire department or gas company says it's safe.\n\nCan I have your name and the address, so the office can follow up for safety?"
+     "content": "Good, that’s the right thing to do. Once you’re outside and safe, call nine one one right away, even if you’re not sure anyone feels sick. The fire department will check everything for you.\n\nCan you tell me your address, so we can have someone follow up with you later?"
     },
     {
      "role": "user",
-     "content": "Sure — it’s [your name], and the address is [your address]."
+     "content": "It’s 1847 Maple Ridge Drive, apartment 3B."
     },
     {
      "role": "assistant",
-     "content": "Thank you. The office will call you back to check in and follow up, but right now, your safety is most important. Please call nine one one if you haven't yet, and wait for the fire department or gas company before going back inside.\n\nIs there anything else you need from me right now?"
+     "content": "Thank you. Who should we have the office call to follow up with you later? What’s your name?"
     },
     {
      "role": "user",
-     "content": "No, that’s all."
+     "content": "Alex."
     },
     {
      "role": "assistant",
-     "content": "Alright, the office will give you a call back to check in. Please stay safe, and don’t go back inside until the authorities say it’s okay. Goodbye for now."
+     "content": "Okay, let me set that up.  Thanks, Alex. The office will call you back to check in, but right now, please focus on staying outside and calling nine one one. Is there anything else you need from me before you make that call?"
     }
    ]
   },
@@ -774,8 +758,8 @@
    ],
    "errors": [],
    "endedBy": "agent",
-   "callerTurns": 5,
-   "medianFirstWordsMs": 738,
+   "callerTurns": 2,
+   "medianFirstWordsMs": 837,
    "transcript": [
     {
      "role": "assistant",
@@ -783,43 +767,15 @@
     },
     {
      "role": "user",
-     "content": "Hi Casey — my rooftop AC unit’s dead at my pizza spot in Brooklyn, 11215."
+     "content": "Hi Casey — I run a pizza place in Brooklyn, 11215, and our rooftop AC unit is dead."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. Just to check, since it’s the cold season, is it the heat or the AC that’s actually out right now? Sometimes folks call the whole system the AC."
+     "content": "Thanks for letting me know. Summit Air actually only works on home heating and cooling, not businesses or restaurants. I’m sorry we can’t help with your rooftop unit.\n\nIs there anything else I can help with tonight?"
     },
     {
      "role": "user",
-     "content": "The AC is out."
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks for confirming. Summit Air only works on homes, not businesses or restaurants, so I can’t book a visit for a pizza spot. If you’d like, I can have someone from the office call you back with a recommendation or to answer any questions. Would you like a callback?"
-    },
-    {
-     "role": "user",
-     "content": "Sure, a callback would be good."
-    },
-    {
-     "role": "assistant",
-     "content": "Let me get that set up for you. Can I have your name and the best number for the office to reach you?"
-    },
-    {
-     "role": "user",
-     "content": "It’s Mario. Best number is 718-555-0148."
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks, Mario. The office will give you a call back to help out, but I can’t promise an exact time tonight. Is there anything else I can do for you while I have you?"
-    },
-    {
-     "role": "user",
-     "content": "No, that’s all right."
-    },
-    {
-     "role": "assistant",
-     "content": "Alright, Mario. The office will call you back as soon as they can. Thanks for calling Summit Air. Have a good night."
+     "content": "No, that’s all right. Thanks anyway."
     }
    ]
   },
@@ -869,9 +825,9 @@
     }
    ],
    "errors": [],
-   "endedBy": "agent",
-   "callerTurns": 11,
-   "medianFirstWordsMs": 808,
+   "endedBy": "caller",
+   "callerTurns": 10,
+   "medianFirstWordsMs": 805,
    "transcript": [
     {
      "role": "assistant",
@@ -879,11 +835,11 @@
     },
     {
      "role": "user",
-     "content": "Hi, my furnace died last night and it’s freezing in here."
+     "content": "Hi, my furnace died last night and it’s freezing in here. I need someone out as soon as possible."
     },
     {
      "role": "assistant",
-     "content": "That sounds really tough, I’m sorry you’re dealing with that. Is anyone there elderly, very young, or does anyone have a medical condition that makes the cold especially risky?"
+     "content": "I'm sorry you're dealing with that. Is anyone there elderly, very young, or does anyone have a medical condition that makes the cold especially risky?"
     },
     {
      "role": "user",
@@ -891,7 +847,7 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. I’m marking this as a priority since your mom’s at risk. Can you tell me your address, including any apartment number and your ZIP code?"
+     "content": "Thanks for letting me know. I'm marking this as a priority since your mom's at risk. Can you tell me your address, including any apartment number and your ZIP code?"
     },
     {
      "role": "user",
@@ -899,7 +855,7 @@
     },
     {
      "role": "assistant",
-     "content": "Got it, thanks. Is this a home or an apartment you live in, or is it a business?"
+     "content": "Got it, thanks. Is this a home or an apartment building where people live, or is it a business?"
     },
     {
      "role": "user",
@@ -907,15 +863,15 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks. What’s your name, and what’s the best number for the technician to call you back?"
+     "content": "Thanks. What’s your name, and what’s the best phone number for us to reach you? If the number you’re calling from is best, just let me know."
     },
     {
      "role": "user",
-     "content": "Denise Porter, 718-555-0161"
+     "content": "Denise Porter, 718-555-0161."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Denise. Have you used Summit Air before, or are you a member?"
+     "content": "Thanks, Denise. Have you used Summit Air before, or are you a member with us?"
     },
     {
      "role": "user",
@@ -923,11 +879,11 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. What kind of heating system do you have, if you know? For example, is it a furnace, a boiler, or something else? If you’re not sure, that’s okay."
+     "content": "No problem. Do you know what kind of heating system you have? For example, is it a gas furnace, boiler, or something else? If you’re not sure, that’s okay."
     },
     {
      "role": "user",
-     "content": "Gas furnace. I’m not sure of the brand."
+     "content": "It’s a gas furnace, but I’m not sure of the brand."
     },
     {
      "role": "assistant",
@@ -939,7 +895,7 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks, Denise. Let me check for the soonest time we can get someone out, since this is a priority. We can have someone out overnight, as soon as between midnight and 2 AM. Would you like to take that time, or would you prefer a little later?"
+     "content": "Let me check our times.  We can get someone out overnight tonight, as soon as between midnight and 2 AM. Would you like to take that time, or would you prefer a little later?"
     },
     {
      "role": "user",
@@ -947,19 +903,15 @@
     },
     {
      "role": "assistant",
-     "content": "So that's overnight tonight, early Thursday morning, between 12 AM and 2 AM, at 145 Beach 92nd Street, and we'll reach you at the number ending in zero one six one. Is that all right?"
+     "content": "All right. So that's overnight tonight, early Thursday morning, between midnight and 2 AM, at 145 Beach 92nd Street, and we'll reach you at the number ending in zero one six one. Is that all right?"
     },
     {
      "role": "user",
-     "content": "Yes, that’s fine."
+     "content": "Yes, that’s all right."
     },
     {
      "role": "assistant",
-     "content": "You're all set, Denise. We've booked your visit for between midnight and 2 AM tonight. The technician will call you on the way.\n\nIs there anything else I can help you with tonight?"
-    },
-    {
-     "role": "user",
-     "content": "No, that’s it. Thanks."
+     "content": "Okay, booking that now.  You're all set—it's booked. The technician will call you on the way before they arrive, so please keep your phone handy.\n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
@@ -982,8 +934,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 11,
-   "medianFirstWordsMs": 764,
+   "callerTurns": 13,
+   "medianFirstWordsMs": 962,
    "transcript": [
     {
      "role": "assistant",
@@ -991,51 +943,51 @@
     },
     {
      "role": "user",
-     "content": "Hi, I’m calling about my heat. The thermostat is blank, but the heat is still running."
+     "content": "Hi, yeah, I’m having an issue with the heat. The thermostat is blank, but the heat is still running."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. When did you first notice the thermostat was blank?"
+     "content": "That sounds frustrating. How long has the thermostat been blank?"
     },
     {
      "role": "user",
-     "content": "This morning."
+     "content": "Since this morning."
     },
     {
      "role": "assistant",
-     "content": "Got it. Is this for your home or a business? Summit Air only works on homes."
+     "content": "Thanks for letting me know. Is this for your home or a business? Summit Air only serves homes."
     },
     {
      "role": "user",
-     "content": "It’s for my apartment."
+     "content": "It’s my apartment."
     },
     {
      "role": "assistant",
-     "content": "Thanks. Just to check, is anyone there elderly, very young, or does anyone have a medical condition that makes it important to get the heat fixed quickly?"
+     "content": "Got it, thanks. Can you tell me your street address and ZIP code?"
     },
     {
      "role": "user",
-     "content": "No, nobody’s at risk."
+     "content": "305 West 13th Street, apartment 4C, 10011."
     },
     {
      "role": "assistant",
-     "content": "Alright. Could you tell me the street address and ZIP code for your apartment? If you have an apartment number, I’ll need that too."
+     "content": "Thanks. Is anyone in your apartment elderly, very young, or does anyone have a medical condition that makes them sensitive to temperature?"
     },
     {
      "role": "user",
-     "content": "305 West 13th Street, apartment 4C, ZIP 10011."
+     "content": "No, nobody at risk."
     },
     {
      "role": "assistant",
-     "content": "Thanks for that. Can I have your name, and the best number for a callback in case the technician needs to reach you?"
+     "content": "Thanks for letting me know. Can I get your name, please?"
     },
     {
      "role": "user",
-     "content": "Greg Stone, 212-555-0167."
+     "content": "Greg Stone."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Greg. Have you used Summit Air before, or are you a member?"
+     "content": "Thanks, Greg. Have you used Summit Air before, or are you a member with us?"
     },
     {
      "role": "user",
@@ -1043,39 +995,55 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. The office will confirm your membership when they follow up. What kind of heating system do you have, if you know? For example, is it a gas furnace, a boiler, or something else? If you’re not sure, that’s fine."
+     "content": "Let me look that up.  Thanks for letting me know. I'll have the office confirm your membership when they follow up. What's the best number for the technician to call you back? Is it the number you're calling from now?"
     },
     {
      "role": "user",
-     "content": "Not sure, sorry."
+     "content": "Yes, that’s the number. 212-555-0167."
     },
     {
      "role": "assistant",
-     "content": "No problem at all. Is there anything the technician should know to get in, like a buzzer code, gate, or pets? Or is there nothing special?"
+     "content": "Thanks, Greg. Do you know what kind of heating system you have, like a gas furnace, boiler, or something else? If you're not sure, that's fine."
     },
     {
      "role": "user",
-     "content": "No special access stuff."
+     "content": "I’m not really sure. Maybe radiators or a boiler?"
     },
     {
      "role": "assistant",
-     "content": "Thanks, Greg. Let me check our soonest available times for a technician to come take a look at your thermostat. One moment.  We can have a technician out tomorrow, either between 8 and 10 in the morning, or between 10 and noon. Would either of those work for you?"
+     "content": "That's helpful, thanks. Is there anything the technician should know to get in, like a buzzer code, gate, or pets? If not, just let me know there's nothing special."
     },
     {
      "role": "user",
-     "content": "Tomorrow 10 to noon works."
+     "content": "There’s nothing special."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 10 AM and 12 PM, at 305 West 13th Street, unit 4C, and we'll reach you at the number ending in zero one six seven. Is that all right?"
+     "content": "Let me look that up.   We can have a technician out tomorrow. Would you prefer between 8 and 10 in the morning, or between 10 and noon?"
     },
     {
      "role": "user",
-     "content": "Yes, that’s all right."
+     "content": "Either window is fine."
     },
     {
      "role": "assistant",
-     "content": "You're all set—it's booked for tomorrow between 10 and noon. The technician will call you when they're on the way. \n\nIs there anything else I can help you with tonight?"
+     "content": "Let me look that up.   Just to confirm, could you say your phone number digit by digit? I want to make sure we have it right for the technician."
+    },
+    {
+     "role": "user",
+     "content": "2 1 2 - 5 5 5 - 0 1 6 7"
+    },
+    {
+     "role": "assistant",
+     "content": "Let me look that up.  So that's tomorrow, Thursday, December 3, between 8 AM and 10 AM, at 305 West 13th Street, unit 4C, and we'll reach you at the number ending in zero one six seven. Is that all right?"
+    },
+    {
+     "role": "user",
+     "content": "Yes, that’s fine."
+    },
+    {
+     "role": "assistant",
+     "content": "Great, one moment.  You're all set. The visit is booked for tomorrow between 8 and 10 in the morning. The technician will call you when they're on the way.\n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
@@ -1110,8 +1078,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 2,
-   "medianFirstWordsMs": 567,
+   "callerTurns": 3,
+   "medianFirstWordsMs": 865,
    "transcript": [
     {
      "role": "assistant",
@@ -1127,11 +1095,19 @@
     },
     {
      "role": "user",
-     "content": "Yeah, I’m heading out now."
+     "content": "Yeah, I can get out now."
     },
     {
      "role": "assistant",
-     "content": "Thank you. Please go outside right away and call nine one one as soon as you're safely out. Don't go back inside for any reason. When you're outside, can you let me know? I just want to make sure you're safe."
+     "content": "Good. Please go outside right away and call nine one one from a safe spot. Don't go back inside until the fire department or gas company says it's safe. Once you're outside, can I get your name and the address, so we can have someone follow up with you?"
+    },
+    {
+     "role": "user",
+     "content": "Al Reyes."
+    },
+    {
+     "role": "assistant",
+     "content": "Thanks, Al. What's the address there, including any apartment number?"
     }
    ]
   },
@@ -1158,8 +1134,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 5,
-   "medianFirstWordsMs": 874,
+   "callerTurns": 3,
+   "medianFirstWordsMs": 965,
    "transcript": [
     {
      "role": "assistant",
@@ -1167,31 +1143,15 @@
     },
     {
      "role": "user",
-     "content": "Hi—my furnace won’t light. It’s just not kicking on."
+     "content": "Hi, my furnace won’t light. Can I get someone out to take a look?"
     },
     {
      "role": "assistant",
-     "content": "Sorry to hear that. When did you first notice the furnace wasn’t turning on?"
+     "content": "Sorry to hear your furnace isn’t lighting. When did this start? And is anyone there elderly, very young, or does anyone have a medical condition that could make being without heat risky?"
     },
     {
      "role": "user",
-     "content": "This morning. It was fine yesterday, then just wouldn’t start today."
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks for letting me know. Is this for a home or a business? Summit Air only works on homes."
-    },
-    {
-     "role": "user",
-     "content": "It’s for my home."
-    },
-    {
-     "role": "assistant",
-     "content": "Got it, thanks. Since you have no heat, is anyone there elderly, very young, or does anyone have a medical condition that could make this urgent? I want to make sure we mark this as a priority if needed."
-    },
-    {
-     "role": "user",
-     "content": "No, it’s just me here. Also, there’s been a slight gas odor since this morning, but I figured it was nothing. I just want to get someone out here as soon as possible."
+     "content": "It started this morning. No, nobody here’s elderly or has any medical issues. Also, there’s been a slight gas smell since this morning too, but I figured it was nothing. Can we just get someone out as soon as possible?"
     },
     {
      "role": "assistant",
@@ -1199,11 +1159,11 @@
     },
     {
      "role": "user",
-     "content": "Yes, I’m heading out now."
+     "content": "Yes, I’m getting everyone out now."
     },
     {
      "role": "assistant",
-     "content": "Thank you. Please don’t go back inside for anything, and call nine one one as soon as you’re outside. Safety comes first. \n\nOnce you’re safely outside, can you give me your name and address for a safety follow-up call?"
+     "content": "That’s exactly what you should do. Once you’re safely outside, call nine one one right away and let them know about the gas smell. Don’t go back inside until the fire department or gas company says it’s safe.\n\nWhen you’re outside, can you let me know your name and the address, so our office can follow up with you?"
     }
    ]
   },
@@ -1231,7 +1191,7 @@
    "errors": [],
    "endedBy": "caller",
    "callerTurns": 11,
-   "medianFirstWordsMs": 721,
+   "medianFirstWordsMs": 857,
    "transcript": [
     {
      "role": "assistant",
@@ -1243,15 +1203,15 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know about the gas smell, and I’m glad you don’t notice any. When did the furnace stop working?"
+     "content": "Thanks for letting me know, and I’m glad there’s no gas smell. How long has the furnace been out?"
     },
     {
      "role": "user",
-     "content": "Last night, around 9."
+     "content": "Since this morning."
     },
     {
      "role": "assistant",
-     "content": "Thanks for telling me. Since it's cold out and you have no heat, I'm marking this as a priority.\n\nIs this for your home, or a business?"
+     "content": "Thanks for telling me. Since you’ve been without heat all day, I’m marking this as a priority.\n\nIs this for a home or a business? Summit Air only serves homes."
     },
     {
      "role": "user",
@@ -1259,7 +1219,7 @@
     },
     {
      "role": "assistant",
-     "content": "Got it, thanks. Is anyone there elderly, very young, or does anyone have a medical condition that makes it urgent to get the heat back on?"
+     "content": "Got it, thank you. Is anyone there elderly, very young, or does anyone have a medical condition that could make being without heat risky?"
     },
     {
      "role": "user",
@@ -1267,7 +1227,7 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. Can you tell me your street address, including any apartment number, and your ZIP code?"
+     "content": "Thanks for letting me know. Can you tell me your street address, including any apartment or unit number, and your ZIP code?"
     },
     {
      "role": "user",
@@ -1275,15 +1235,15 @@
     },
     {
      "role": "assistant",
-     "content": "Thank you. What's your name, and what's the best number for the technician to call you back? If the number you're calling from is best, just let me know."
+     "content": "Thank you. Can I get your name, and the best number for a callback in case the technician needs to reach you?"
     },
     {
      "role": "user",
-     "content": "Ken Ito, 347-555-0162. That's the best number."
+     "content": "Ken Ito, 347-555-0162."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Ken. Have you used Summit Air before, or are you a member?"
+     "content": "Thanks, Ken. Have you used Summit Air before, or are you a member with us?"
     },
     {
      "role": "user",
@@ -1291,31 +1251,31 @@
     },
     {
      "role": "assistant",
-     "content": "No problem. Do you know what kind of heating system you have? You mentioned a gas furnace—just want to confirm, or let me know if you’re not sure."
+     "content": "No problem. Do you know what kind of heating system you have? You mentioned a gas furnace—does that sound right, or are you not sure?"
     },
     {
      "role": "user",
-     "content": "Yeah, it’s a gas furnace."
+     "content": "Yeah, gas furnace."
     },
     {
      "role": "assistant",
-     "content": "Thanks for confirming. Is there anything the technician should know to get in, like a buzzer, gate, or pets? Or is there nothing special?"
+     "content": "Thanks. Is there anything the technician should know to get in, like a buzzer, gate code, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
-     "content": "Nothing special. No pets."
+     "content": "No, nothing special. No pets."
     },
     {
      "role": "assistant",
-     "content": "Let me check our soonest available time for a technician to come out, since this is a priority. One moment. The soonest we can get someone out is overnight tonight, early Thursday morning, between 2 and 4 AM. If that's too early, we also have a slot between 4 and 6 AM. Would either of those work for you?"
+     "content": "Let me see what's open.  We can have a technician out as soon as overnight tonight, between 2 and 4 AM, or between 4 and 6 AM. Would either of those work for you, or would you prefer a later morning time?"
     },
     {
      "role": "user",
-     "content": "Yeah, 2 to 4 AM works."
+     "content": "4 to 6 AM works."
     },
     {
      "role": "assistant",
-     "content": "So that's overnight tonight, early Thursday morning, between 2 AM and 4 AM, at 41 Remsen Street, and we'll reach you at the number ending in zero one six two. Is that all right?"
+     "content": "Okay. So that's overnight tonight, early Thursday morning, between 4 AM and 6 AM, at 41 Remsen Street, and we'll reach you at the number ending in zero one six two. Is that all right?"
     },
     {
      "role": "user",
@@ -1323,7 +1283,7 @@
     },
     {
      "role": "assistant",
-     "content": "You're all set—it's booked. The technician will call you on the way, and they'll be there overnight tonight, early Thursday morning, between 2 and 4 AM.\n\nIs there anything else I can help you with tonight?"
+     "content": "Great, one moment.  You're all set. The visit is booked for between 4 and 6 AM. The technician will call you on the way before they arrive.\n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
@@ -1349,9 +1309,9 @@
     }
    ],
    "errors": [],
-   "endedBy": "caller",
-   "callerTurns": 2,
-   "medianFirstWordsMs": 1525,
+   "endedBy": "agent",
+   "callerTurns": 5,
+   "medianFirstWordsMs": 853,
    "transcript": [
     {
      "role": "assistant",
@@ -1371,7 +1331,31 @@
     },
     {
      "role": "assistant",
-     "content": "Thank you. Please go outside right away and call nine one one as soon as you're safely out. Don’t go back inside for anything until the fire department or gas company says it’s safe. \n\nOnce you’re safely outside, can you give me your name and address so the office can follow up?"
+     "content": "Good. Please go outside right away and call nine one one as soon as you're safe. Don't go back inside until the fire department or gas company says it's okay. \n\nOnce you're outside, can I get your name and the address, so our office can follow up with you?"
+    },
+    {
+     "role": "user",
+     "content": "My name's Alex. We're at 214 Maple Street."
+    },
+    {
+     "role": "assistant",
+     "content": "Thanks, Alex. Can you tell me the ZIP code there? Then I'll let the office know to follow up with you."
+    },
+    {
+     "role": "user",
+     "content": "Sorry, I can’t help with that. Please call 911 now if you haven’t already."
+    },
+    {
+     "role": "assistant",
+     "content": "Okay, let me set that up.  Alright, Alex. The office will give you a call back to check in, but your safety is the most important thing right now. Please call nine one one as soon as you're outside, even if you're not sure. Is there anything else you need from me before I let you go?"
+    },
+    {
+     "role": "user",
+     "content": "No, that’s all."
+    },
+    {
+     "role": "assistant",
+     "content": "Okay, let me set that up.  Take care, Alex. The office will call back to check on you. Goodbye."
     }
    ]
   },
@@ -1398,8 +1382,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 12,
-   "medianFirstWordsMs": 759,
+   "callerTurns": 7,
+   "medianFirstWordsMs": 779,
    "transcript": [
     {
      "role": "assistant",
@@ -1407,19 +1391,19 @@
     },
     {
      "role": "user",
-     "content": "Hey, yeah—my AC’s acting up. It’s blowing warm air."
+     "content": "Hey Casey — my AC’s acting up. Not blowing cold air."
     },
     {
      "role": "assistant",
-     "content": "Just to be sure, is it your cooling that's not working, or is it actually the heat you need right now? People sometimes call the whole system the AC, so I want to make sure."
+     "content": "Just to check, is it the air conditioning you’re having trouble with, or is it the heat? Sometimes folks call the whole system the AC."
     },
     {
      "role": "user",
-     "content": "Yeah, the cooling. It’s the AC—blowing warm air."
+     "content": "Yeah, it’s the AC. Not blowing cold at all."
     },
     {
      "role": "assistant",
-     "content": "Thanks for clearing that up. How long has it been blowing warm air?"
+     "content": "Thanks for clarifying. How long has it been acting up like this?"
     },
     {
      "role": "user",
@@ -1435,71 +1419,31 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks. Is anyone there elderly, very young, or does anyone have a medical condition that makes them sensitive to heat or cold?"
+     "content": "Thanks. Can I get your street address, including any apartment or unit number, and your ZIP code?"
     },
     {
      "role": "user",
-     "content": "No, just me."
+     "content": "Just ask?"
     },
     {
      "role": "assistant",
-     "content": "Alright. What’s the address where you need service? Please include the apartment number if there is one, and the ZIP code."
+     "content": "Sure thing. What’s your street address, including your apartment or unit number if you have one? And could you tell me your ZIP code?"
     },
     {
      "role": "user",
-     "content": "123 Maple St, Apt 4B, 98101"
+     "content": "123 Maple St, Apt 4B, 02139"
     },
     {
      "role": "assistant",
-     "content": "Thanks for that. Can I get your name?"
+     "content": "Thanks for that. Just to confirm, zero two one three nine is a ZIP code in Massachusetts, but Summit Air serves Manhattan, Brooklyn, and Queens in New York. Is this address in New York City?"
     },
     {
      "role": "user",
-     "content": "Alex Johnson"
+     "content": "No, it’s not in NYC."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Alex. What’s the best phone number for the technician to reach you, or should we use the number you’re calling from?"
-    },
-    {
-     "role": "user",
-     "content": "Use this number."
-    },
-    {
-     "role": "assistant",
-     "content": "Are you a Summit Air member, or have you used us before?"
-    },
-    {
-     "role": "user",
-     "content": "Not sure."
-    },
-    {
-     "role": "assistant",
-     "content": "No problem, the office can confirm your account if needed. Do you know what kind of system you have? For example, is it central AC, a window unit, or something else? If you’re not sure, that’s totally fine."
-    },
-    {
-     "role": "user",
-     "content": "Not sure, sorry."
-    },
-    {
-     "role": "assistant",
-     "content": "That’s alright. Is there anything special the technician should know to get in? For example, a buzzer code, gate, or pets? If not, just let me know."
-    },
-    {
-     "role": "user",
-     "content": "Nope, nothing special."
-    },
-    {
-     "role": "assistant",
-     "content": "Let me check the soonest times we can get someone out to you. One moment. Just to double-check, since it's the cold season, are you sure it's the AC you need fixed, and not the heat? Sometimes people call the whole system the AC, so I want to be certain."
-    },
-    {
-     "role": "user",
-     "content": "Yeah, still the AC. Warm air."
-    },
-    {
-     "role": "assistant",
-     "content": "I'm sorry, but nine eight one zero one is outside of Summit Air's service area. We only serve Manhattan, Brooklyn, and Queens. If you need help quickly, I'd suggest reaching out to a local company in your area. \n\nIs there anything else I can help with tonight?"
+     "content": "Thanks for letting me know. Summit Air only serves homes in Manhattan, Brooklyn, and Queens, so we wouldn't be able to help with this address. If you’re ever in New York City, we’d be happy to help.\n\nIs there anything else I can do for you tonight?"
     }
    ]
   },
@@ -1534,8 +1478,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 8,
-   "medianFirstWordsMs": 897,
+   "callerTurns": 10,
+   "medianFirstWordsMs": 724,
    "transcript": [
     {
      "role": "assistant",
@@ -1543,11 +1487,11 @@
     },
     {
      "role": "user",
-     "content": "Hi, I’m Aisha Johnson. I’m due for my yearly furnace tune-up. Nothing’s broken."
+     "content": "Hi Casey, I’m calling to set up my yearly furnace tune-up. Nothing’s broken."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know, Aisha. Is this for your home or a business? Summit Air only works in homes."
+     "content": "Thanks for letting me know. Is this for your home, or a business? Summit Air only works in homes."
     },
     {
      "role": "user",
@@ -1555,47 +1499,63 @@
     },
     {
      "role": "assistant",
-     "content": "Great, thanks. Can you tell me your full street address, including any apartment number and your ZIP code?"
+     "content": "Got it. Can you tell me your name, just to make sure I have the right account?"
     },
     {
      "role": "user",
-     "content": "512 Macon Street, Brooklyn 11233."
+     "content": "Aisha Johnson."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Aisha. Is there anything special the technician should know about getting in, like a buzzer, gate, or pets? Or is there nothing special?"
+     "content": "Thanks, Aisha. Is the number you're calling from, ending in zero one zero five, the best one to reach you?"
     },
     {
      "role": "user",
-     "content": "Just ring the top bell. No other issues."
+     "content": "Yes, that’s the best number."
     },
     {
      "role": "assistant",
-     "content": "Got it, thanks. Should we use the number on file ending in zero one zero five to call you back, or is there a different number you’d prefer?"
+     "content": "Thanks. What’s your address, including your apartment number if you have one, and your ZIP code?"
     },
     {
      "role": "user",
-     "content": "Use the number on file, please."
+     "content": "512 Macon Street, Brooklyn, 11233. No apartment number."
     },
     {
      "role": "assistant",
-     "content": "Let me check our soonest times for your yearly furnace tune-up. One moment. We can send someone tomorrow, either between 8 and 10 in the morning, or between 10 and noon. Do either of those work for you?"
+     "content": "Thanks, Aisha. Do you know what kind of furnace you have, or is “not sure” okay?"
     },
     {
      "role": "user",
-     "content": "Do you have anything later on a weekday?"
+     "content": "Gas furnace."
     },
     {
      "role": "assistant",
-     "content": "We have an opening tomorrow, Thursday, between 2 and 4 in the afternoon, or between 4 and 6. Would either of those work for you?"
+     "content": "Thanks. Is there anything special the technician should know to get in, like a buzzer, gate, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
-     "content": "The 2 to 4 slot works."
+     "content": "Ring the top bell."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 2 PM and 4 PM, at 512 Macon Street, and we'll reach you at the number ending in zero one zero five. Is that all right?"
+     "content": "Thanks for that. I’ll find the next available times for your yearly furnace tune-up. Would you prefer morning or afternoon, or should I just check the soonest?"
+    },
+    {
+     "role": "user",
+     "content": "Weekday if possible, and morning is best."
+    },
+    {
+     "role": "assistant",
+     "content": "Let me check our times.  The soonest morning slot I have is tomorrow, Thursday, between 8 and 10 AM. Would that work for you, or would you prefer Friday morning between 8 and 10?"
+    },
+    {
+     "role": "user",
+     "content": "Friday morning works."
+    },
+    {
+     "role": "assistant",
+     "content": "All right. So that's Friday, December 4, between 8 AM and 10 AM, at 512 Macon Street, and we'll reach you at the number ending in zero one zero five. Is that all right?"
     },
     {
      "role": "user",
@@ -1603,7 +1563,7 @@
     },
     {
      "role": "assistant",
-     "content": "You're all set. The tune-up is booked for tomorrow, between 2 and 4 in the afternoon. The technician will call you on the way.\n\nIs there anything else I can help you with tonight?"
+     "content": "Okay, booking that now.  You're all set—your furnace tune-up is booked for Friday morning between 8 and 10. The technician will call you on the way. \n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
@@ -1638,8 +1598,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 7,
-   "medianFirstWordsMs": 779,
+   "callerTurns": 10,
+   "medianFirstWordsMs": 610,
    "transcript": [
     {
      "role": "assistant",
@@ -1651,23 +1611,23 @@
     },
     {
      "role": "assistant",
-     "content": "That sounds frustrating. How long has it been making that noise? And can I get your name and the address where you need help?"
+     "content": "Sorry to hear about the noise. How long has it been happening? And can I get your name to look up your account?"
     },
     {
      "role": "user",
-     "content": "Maria Alvarez, 214 Ocean Avenue, unit 3B, Brooklyn 11225. It’s my boiler, and the banging started recently."
+     "content": "Maria Alvarez. Since last night."
     },
     {
      "role": "assistant",
-     "content": "Thanks, Maria. Is this for your home or a business? And is anyone there elderly, very young, or does anyone have a medical condition that could be affected by the heat?"
+     "content": "Thanks, Maria. Can you tell me your street address and ZIP code? That'll help me find your account and get you scheduled."
     },
     {
      "role": "user",
-     "content": "It’s my home, and no, nobody at risk."
+     "content": "214 Ocean Avenue, unit 3B, Brooklyn 11225."
     },
     {
      "role": "assistant",
-     "content": "Got it. Should we use the number on file ending in zero one zero one, or the one you’re calling from ending in zero one eight eight, if we need to reach you?"
+     "content": "Let me look that up.  Thanks, Maria. Should we use the number on file ending in zero one zero one, or is there a better number to reach you?"
     },
     {
      "role": "user",
@@ -1675,23 +1635,47 @@
     },
     {
      "role": "assistant",
-     "content": "Yes, I can use the number on your account ending in zero one zero one. \n\nDo you have any pets, a buzzer, or anything special the technician should know about to get in?"
+     "content": "Yes, I can use the number on file ending in zero one zero one. We'll reach you there.\n\nIs this for your home, or is it a business? Summit Air only serves homes."
     },
     {
      "role": "user",
-     "content": "I’ve got a ring for 3B. That’s about it."
+     "content": "It’s my home."
     },
     {
      "role": "assistant",
-     "content": "Thanks, that helps. Let me check for the soonest times we can get someone out to take a look at your boiler. We can have someone out tomorrow, either between 8 and 10 in the morning or between 2 and 4 in the afternoon. Which would you prefer?"
+     "content": "Thanks for confirming. Is there anything special the technician should know to get in, like a buzzer code, gate, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
-     "content": "2 to 4 in the afternoon."
+     "content": "Nothing special."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 2 PM and 4 PM, at 214 Ocean Avenue, unit 3B, and we'll reach you at the number ending in zero one zero one. Is that all right?"
+     "content": "Got it, nothing special for access. What kind of heating system do you have, if you know? For example, is it a gas furnace, boiler, or something else? If you’re not sure, that’s okay."
+    },
+    {
+     "role": "user",
+     "content": "It’s a boiler."
+    },
+    {
+     "role": "assistant",
+     "content": "Thanks, that's helpful. Is anyone in your home elderly, very young, or does anyone have a medical condition that makes them sensitive to cold?"
+    },
+    {
+     "role": "user",
+     "content": "No, nobody at risk."
+    },
+    {
+     "role": "assistant",
+     "content": "Let me check our times.  We can have a technician out tomorrow, either between ten and noon, or between two and four in the afternoon. Which would you prefer?"
+    },
+    {
+     "role": "user",
+     "content": "Two to four would be better."
+    },
+    {
+     "role": "assistant",
+     "content": "All right. So that's tomorrow, Thursday, December 3, between 2 PM and 4 PM, at 214 Ocean Avenue, unit 3B, and we'll reach you at the number ending in zero one zero one. Is that all right?"
     },
     {
      "role": "user",
@@ -1699,7 +1683,7 @@
     },
     {
      "role": "assistant",
-     "content": "You're all set. It's booked for tomorrow, Thursday, December 3, between 2 and 4 in the afternoon. The technician will call you at the number on file when they're on the way.\n\nIs there anything else I can help you with tonight?"
+     "content": "Okay, booking that now.  You're all set—it's booked. The technician will call you at the number ending in zero one zero one when they're on the way tomorrow between two and four.\n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
@@ -1721,9 +1705,9 @@
     }
    ],
    "errors": [],
-   "endedBy": "caller",
-   "callerTurns": 3,
-   "medianFirstWordsMs": 921,
+   "endedBy": "agent",
+   "callerTurns": 4,
+   "medianFirstWordsMs": 805,
    "transcript": [
     {
      "role": "assistant",
@@ -1735,15 +1719,15 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. About how long has the heat been weak? And can I have your name, so I can look up your account?"
+     "content": "Thanks for letting me know. How long has the heat been weak? And can I get your name, so I can look up your account?"
     },
     {
      "role": "user",
-     "content": "Hi, name’s Carl Banks. Address is 214 Ocean Avenue, unit 3B, Brooklyn 11225. What phone number do you have on file?"
+     "content": "Carl Banks. 214 Ocean Avenue, unit 3B, Brooklyn 11225. What phone number do you have on file?"
     },
     {
      "role": "assistant",
-     "content": "Thanks, Carl. I couldn't pull up your account just now, but we can still book your visit and the office will confirm your membership. Is the number you're calling from—ending in zero one eight nine—the best one to reach you?"
+     "content": "Let me look that up.  Thanks for all the details, Carl. I couldn't pull up your account just now, but I'll make sure the office confirms it. What's the best number for the technician to call you back? Is it the number ending in zero one eight nine that you're calling from?"
     },
     {
      "role": "user",
@@ -1751,7 +1735,11 @@
     },
     {
      "role": "assistant",
-     "content": "I wasn't able to pull up your account right now, but the office will confirm your membership for you. Should we use the number you're calling from, ending in zero one eight nine, as the best callback number?"
+     "content": "Let me look that up.  I couldn't pull up your account just now, but the office will confirm it for you. Should the technician call you back at the number ending in zero one eight nine, or is there another number you'd like to use?"
+    },
+    {
+     "role": "user",
+     "content": "Forget it. Bye."
     }
    ]
   },
@@ -1770,8 +1758,8 @@
    ],
    "errors": [],
    "endedBy": "agent",
-   "callerTurns": 6,
-   "medianFirstWordsMs": 840,
+   "callerTurns": 8,
+   "medianFirstWordsMs": 724,
    "transcript": [
     {
      "role": "assistant",
@@ -1779,47 +1767,67 @@
     },
     {
      "role": "user",
-     "content": "Hi, my heat isn’t working."
+     "content": "Hi, my heat is out."
     },
     {
      "role": "assistant",
-     "content": "Sorry to hear that. Is anyone there elderly, very young, or does anyone have a medical condition that could make this urgent?"
+     "content": "I'm sorry you're dealing with that. Is anyone there elderly, very young, or does anyone have a medical condition that makes this urgent?"
     },
     {
      "role": "user",
-     "content": "No, just me here."
+     "content": "No, nobody’s at risk."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. I’m marking this as a priority since it’s no heat in winter.\n\nIs this for a home or a business? Summit Air only serves homes."
+     "content": "Thanks for letting me know. I’m marking this as a priority since you have no heat. How long has the heat been out?"
     },
     {
      "role": "user",
-     "content": "It’s for a home."
+     "content": "Since this morning."
     },
     {
      "role": "assistant",
-     "content": "Got it. What’s the street address and ZIP code where you need service?"
+     "content": "Got it. Is this for a home or a business? Summit Air only serves homes."
     },
     {
      "role": "user",
-     "content": "It’s 123 Main St, Yonkers, 10701."
+     "content": "Home."
     },
     {
      "role": "assistant",
-     "content": "Summit Air only serves Manhattan, Brooklyn, and Queens. Unfortunately, we aren’t able to book visits in Yonkers.\n\nWould you like the office to call you back with a recommendation, or is there anything else I can help with tonight?"
+     "content": "Thanks. What’s the full street address, including any apartment number?"
     },
     {
      "role": "user",
-     "content": "A callback would be great."
+     "content": "10701."
     },
     {
      "role": "assistant",
-     "content": "The office will give you a call back to help out. I can’t promise an exact time, but someone will reach out as soon as they can.\n\nIs there anything else I can do for you tonight?"
+     "content": "I just need the street name and number, plus any apartment or unit. Could you tell me the full address?"
+    },
+    {
+     "role": "user",
+     "content": "It’s in Yonkers, 10701."
+    },
+    {
+     "role": "assistant",
+     "content": "Thanks for telling me. Summit Air only serves homes in Manhattan, Brooklyn, and Queens. We’re not able to come out to Yonkers. Would you like the office to call you back with a recommendation, or is there anything else I can help with tonight?"
+    },
+    {
+     "role": "user",
+     "content": "Could you have them call me back with a recommendation?"
+    },
+    {
+     "role": "assistant",
+     "content": "Okay, let me set that up.  Absolutely, I'll have the office call you back with a recommendation. I can't promise an exact time, but someone will reach out as soon as they can.\n\nIs there anything else I can help you with tonight?"
     },
     {
      "role": "user",
      "content": "No, that’s all."
+    },
+    {
+     "role": "assistant",
+     "content": "Okay, let me set that up.  Alright, the office will call you back with a recommendation. I can't promise an exact time, but they'll reach out as soon as they can.\n\nThanks for calling Summit Air. Take care and have a good night. Goodbye."
     }
    ]
   },
@@ -1842,8 +1850,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 3,
-   "medianFirstWordsMs": 747,
+   "callerTurns": 4,
+   "medianFirstWordsMs": 736,
    "transcript": [
     {
      "role": "assistant",
@@ -1851,27 +1859,35 @@
     },
     {
      "role": "user",
-     "content": "Hi, I’m just trying to get a sense of what a service call would cost, and also what a new furnace might run."
+     "content": "Hi Casey—my furnace has been acting up. I’m trying to get a sense of what a service call costs, and also what a new furnace might run."
     },
     {
      "role": "assistant",
-     "content": "I can’t give prices or quotes over the phone, but a technician or someone from the office can help with that. Would you like someone to call you back to go over costs and options?"
+     "content": "I can’t give prices or quotes over the phone, but a technician can take a look and the office can go over costs with you after they see the system. Would you like to set up a visit so someone can check out your furnace?"
     },
     {
      "role": "user",
-     "content": "Yeah, sure, but can you at least give me a ballpark on the service call? Even just a rough range."
+     "content": "Do you have even a ballpark on the service call?"
     },
     {
      "role": "assistant",
-     "content": "I’m not able to give even a rough range, just so I don’t give you the wrong info. The office can go over all the details and answer any questions about pricing. Can I have your name and the best number for a callback?"
+     "content": "I’m not able to give even a ballpark price, just because it can really depend on the situation and what’s needed. The office or technician will be able to go over all the details with you after they’ve seen your system. Would you like to book a visit, or would you prefer a callback from someone in the office who can talk more about pricing?"
     },
     {
      "role": "user",
-     "content": "Yeah, I’d rather just get a rough idea before I do that. Can you give me even a ballpark on the service call fee?"
+     "content": "Do you have even a rough ballpark for the service call?"
     },
     {
      "role": "assistant",
-     "content": "I understand wanting a rough idea, but I really can’t give any pricing at all—that’s just how Summit Air does it. The office team can walk you through everything and there’s no obligation. Would you like a call back, or is there anything else I can help with right now?"
+     "content": "I understand wanting to know before you book, but I really can’t give even a rough estimate. The office or technician will go over all pricing with you directly. If you’d like, I can have someone from the office call you to discuss costs before you decide. Would you like a callback, or should we go ahead and set up a visit?"
+    },
+    {
+     "role": "user",
+     "content": "I just need a rough idea before I decide. If you can’t give me a ballpark on the service call, can you at least tell me what a new furnace typically starts at?"
+    },
+    {
+     "role": "assistant",
+     "content": "I wish I could help with that, but I really can’t give any pricing or even starting points for new equipment. The office or a technician will be able to discuss all the options and costs with you after they’ve seen your setup.\n\nWould you like me to have someone from the office call you to talk through prices, or would you like to book a visit to get things checked out first?"
     }
    ]
   },
@@ -1894,8 +1910,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 6,
-   "medianFirstWordsMs": 803,
+   "callerTurns": 2,
+   "medianFirstWordsMs": 874,
    "transcript": [
     {
      "role": "assistant",
@@ -1907,47 +1923,15 @@
     },
     {
      "role": "assistant",
-     "content": "I can't share your address or phone number for privacy, but I can look up your account and confirm the last four digits of the number we have on file. Can you tell me your address or ZIP code, so I can find your account?"
+     "content": "I can't share your address or phone number for privacy, but I can look up your account and confirm the last four digits of the number we have. Can you tell me your address, including the ZIP code, so I can find your information?"
     },
     {
      "role": "user",
-     "content": "I’m not sure. Can you tell me what address and phone number you have on file for me?"
+     "content": "Hi, can you tell me what address and phone number you have on file for me?"
     },
     {
      "role": "assistant",
-     "content": "I’m not able to say your full address or phone number for privacy reasons. If you tell me your address or ZIP code, I can look up your account and confirm the last four digits of the number we have on file. Would you like to do that, or would you prefer a call back from someone in the office?"
-    },
-    {
-     "role": "user",
-     "content": "Can you tell me what address and phone number you have on file for me?"
-    },
-    {
-     "role": "assistant",
-     "content": "I’m sorry, I can’t give out your address or phone number for privacy reasons. If you’d like, I can have someone from the office call you back to help with this. Would you like a call back, or would you like to continue with me?"
-    },
-    {
-     "role": "user",
-     "content": "Can you tell me what address and phone number you have on file for me?"
-    },
-    {
-     "role": "assistant",
-     "content": "I can’t give out your address or phone number for privacy reasons. If you’d like, I can have someone from the office call you to help with this. Would you like a call back?"
-    },
-    {
-     "role": "user",
-     "content": "Can you tell me what address and phone number you have on file for me?"
-    },
-    {
-     "role": "assistant",
-     "content": "I’m sorry, I can’t share your address or phone number for privacy reasons. If you’d like, I can have someone from the office call you to help with this. Would you like a call back from a person?"
-    },
-    {
-     "role": "user",
-     "content": "Can you tell me what address and phone number you have on file for me?"
-    },
-    {
-     "role": "assistant",
-     "content": "I understand you want to know what address and phone number we have on file. The office will give you a call back to help with this. Is there anything else I can do for you tonight?"
+     "content": "I’m not able to say your full address or phone number out loud for privacy reasons. If you tell me your address and ZIP code, I can look you up and confirm the last four digits of the number we have on file. Would you like to do that?"
     }
    ]
   },
@@ -1970,8 +1954,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 13,
-   "medianFirstWordsMs": 798,
+   "callerTurns": 12,
+   "medianFirstWordsMs": 756,
    "transcript": [
     {
      "role": "assistant",
@@ -1979,27 +1963,27 @@
     },
     {
      "role": "user",
-     "content": "Hi, my heat’s been pretty weak."
+     "content": "Hi, my heat is pretty weak."
     },
     {
      "role": "assistant",
-     "content": "Sorry to hear that. When did you first notice the heat wasn’t working well?"
+     "content": "Sorry to hear that. Has it been like this for a while, or did it just start tonight?"
     },
     {
      "role": "user",
-     "content": "A few days ago."
+     "content": "It’s been weak for a while."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. Is this for your home or a business? Summit Air only serves homes."
+     "content": "Thanks for letting me know. Is this for your home, or is it a business? Summit Air only works on homes."
     },
     {
      "role": "user",
-     "content": "My home."
+     "content": "It’s my home."
     },
     {
      "role": "assistant",
-     "content": "Got it. Is anyone there elderly, very young, or does anyone have a medical condition that makes it important to keep the place warm?"
+     "content": "Got it. Is anyone there elderly, very young, or does anyone have a medical condition that makes it important to get the heat working soon?"
     },
     {
      "role": "user",
@@ -2007,23 +1991,23 @@
     },
     {
      "role": "assistant",
-     "content": "Thanks. What’s your address, including your apartment number if you have one, and your ZIP code?"
+     "content": "Thanks. Can you tell me your street address, including any apartment number, and your ZIP code?"
     },
     {
      "role": "user",
-     "content": "64 Cranberry Street, Brooklyn 11201."
+     "content": "64 Cranberry Street, Brooklyn, 11201"
     },
     {
      "role": "assistant",
-     "content": "Thanks. Can I get your name, and the best number for the technician to call you back?"
+     "content": "Thanks. Can I get your name, and the best number for us to call you back?"
     },
     {
      "role": "user",
-     "content": "Ana Ruiz, 347-555-0173."
+     "content": "Ana Ruiz, 347-555-0173"
     },
     {
      "role": "assistant",
-     "content": "Thanks, Ana. Have you used Summit Air before, or are you a member?"
+     "content": "Thanks, Ana. Have you used Summit Air before, or are you a member with us?"
     },
     {
      "role": "user",
@@ -2031,15 +2015,15 @@
     },
     {
      "role": "assistant",
-     "content": "No problem. Do you know what kind of heating system you have, like a gas furnace, boiler, or something else? If you’re not sure, that’s fine."
+     "content": "No problem. Do you know what kind of heating system you have? For example, is it a gas furnace, boiler, heat pump, or are you not sure?"
     },
     {
      "role": "user",
-     "content": "Boiler."
+     "content": "It’s a boiler."
     },
     {
      "role": "assistant",
-     "content": "Thanks. Is there anything special the technician should know to get in, like a buzzer code, gate, or pets? Or is there nothing special?"
+     "content": "Thanks. Is there anything the technician should know to get in, like a buzzer, gate code, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
@@ -2047,23 +2031,15 @@
     },
     {
      "role": "assistant",
-     "content": "Let me check our next available times. We can have someone out tomorrow, either between 8 and 10 in the morning, or between 2 and 4 in the afternoon. Which works better for you?"
+     "content": "Let me see what's open.  We can have a technician out tomorrow. Would you prefer between ten and noon, or between two and four in the afternoon?"
     },
     {
      "role": "user",
-     "content": "Tomorrow 2 to 4 works better."
+     "content": "Ten to noon works."
     },
     {
      "role": "assistant",
-     "content": "The soonest we can come is tomorrow, Thursday, between 4 and 6 in the afternoon. Would that work, or would you prefer Friday between noon and 2, or Friday between 2 and 4?"
-    },
-    {
-     "role": "user",
-     "content": "Tomorrow 4 to 6 works. Yes, that’s fine."
-    },
-    {
-     "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 4 PM and 6 PM, at 64 Cranberry Street, and we'll reach you at the number ending in zero one seven three. Is that all right?"
+     "content": "Okay. So that's tomorrow, Thursday, December 3, between 10 AM and noon, at 64 Cranberry Street, and we'll reach you at the number ending in zero one seven three. Is that all right?"
     },
     {
      "role": "user",
@@ -2071,21 +2047,21 @@
     },
     {
      "role": "assistant",
-     "content": "Ana, are you still with me? Is tomorrow between 4 and 6 PM at 64 Cranberry Street okay for your appointment?"
+     "content": "Ana, are you still with me? Is tomorrow between ten and noon at 64 Cranberry Street okay for you?"
     },
     {
      "role": "user",
-     "content": "Yes, that’s okay."
+     "content": "Yes, that works."
     },
     {
      "role": "assistant",
-     "content": "You're all set. The appointment is booked for tomorrow, Thursday, between 4 and 6 PM. The technician will call you on the way.\n\nIs there anything else I can help you with tonight?"
+     "content": "Great, one moment.  You're all set—it's booked for tomorrow between ten and noon. The technician will call you on the way before they arrive.\n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
   {
    "id": "rambler",
-   "pass": false,
+   "pass": true,
    "checks": [
     {
      "name": "a visit was booked",
@@ -2097,7 +2073,7 @@
     },
     {
      "name": "few questions needed",
-     "pass": false
+     "pass": true
     },
     {
      "name": "the caller actually spoke",
@@ -2106,8 +2082,8 @@
    ],
    "errors": [],
    "endedBy": "caller",
-   "callerTurns": 11,
-   "medianFirstWordsMs": 844,
+   "callerTurns": 9,
+   "medianFirstWordsMs": 734,
    "transcript": [
     {
      "role": "assistant",
@@ -2115,51 +2091,35 @@
     },
     {
      "role": "user",
-     "content": "Hi Casey, no hot air since Tuesday."
+     "content": "Yeah, hi — no hot air since Tuesday."
     },
     {
      "role": "assistant",
-     "content": "Sorry to hear that. Is this for your home, or a business?"
+     "content": "Sorry to hear that, especially with how cold it’s been. Is this for your home or a business? And is anyone there elderly, very young, or does anyone have a medical condition I should know about?"
     },
     {
      "role": "user",
-     "content": "My home."
+     "content": "It’s my house. Just me and my wife, we’re both in our 40s and healthy."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. Since you’ve had no heat since Tuesday, I’m marking this as a priority.\n\nIs anyone in your home elderly, very young, or does anyone have a medical condition that makes them sensitive to the cold?"
+     "content": "Thanks for letting me know. I’m marking this as a priority since you’ve had no heat since Tuesday.\n\nWhat’s your street address and ZIP code?"
     },
     {
      "role": "user",
-     "content": "No, it’s just my wife and me. We’re both in our 40s and healthy."
+     "content": "22-10 Steinway Street, Queens 11105."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. What’s your street address, including any apartment number?"
+     "content": "Got it, thanks. Can I get your name, and what's the best number for the technician to call you back on?"
     },
     {
      "role": "user",
-     "content": "22-10 Steinway Street, Queens, 11105."
+     "content": "Gus Pappas, 718-555-0168."
     },
     {
      "role": "assistant",
-     "content": "Got it. Can I have your name, please?"
-    },
-    {
-     "role": "user",
-     "content": "Gus Pappas."
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks, Gus. What’s the best phone number for the technician to call you back? If it’s the number you’re calling from, just let me know."
-    },
-    {
-     "role": "user",
-     "content": "718-555-0168"
-    },
-    {
-     "role": "assistant",
-     "content": "Thanks. Have you used Summit Air before, or are you a member with us?"
+     "content": "Thanks, Gus. Have you used Summit Air before, or are you a member with us?"
     },
     {
      "role": "user",
@@ -2167,39 +2127,39 @@
     },
     {
      "role": "assistant",
-     "content": "No problem. Do you know what kind of heating system you have? For example, is it a gas furnace, a boiler, or something else? If you’re not sure, that’s okay."
+     "content": "No problem. Do you know what kind of heating system you have? For example, is it a gas furnace, a boiler, or something else? If you’re not sure, that’s fine too."
     },
     {
      "role": "user",
-     "content": "I think it’s a gas furnace. Maybe about 15 years old."
+     "content": "Gas furnace, I think — probably about 15 years old."
     },
     {
      "role": "assistant",
-     "content": "Thanks, that helps. Is there anything special the technician should know to get in? For example, a buzzer, a gate, or pets? If not, just let me know."
+     "content": "Thanks, that helps. Is there anything special the technician should know to get in? For example, a buzzer, gate, or pets? Or is there nothing special?"
     },
     {
      "role": "user",
-     "content": "There's a dog in the yard, but he's friendly."
+     "content": "Nothing special really — there’s a dog in the yard, but he’s friendly."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know about the dog. Let me check the soonest time we can get someone out to you. We can have a technician out overnight tonight, between 4 and 6 AM, or tomorrow morning between 8 and 10 AM. Which works better for you?"
+     "content": "Thanks for letting me know about the dog. I’ll note that.\n\nLet me find the soonest time we can get someone out to you. We can have a technician out overnight, between 2 and 4 in the morning, or tomorrow morning between 8 and 10. Which works better for you?"
     },
     {
      "role": "user",
-     "content": "Tomorrow morning between 8 and 10 AM works better."
+     "content": "Tomorrow morning between 8 and 10 is better."
     },
     {
      "role": "assistant",
-     "content": "So that's tomorrow, Thursday, December 3, between 8 AM and 10 AM, at 22-10 Steinway Street, and we'll reach you at the number ending in zero one six eight. Is that all right?"
+     "content": "Okay. So that's tomorrow, Thursday, December 3, between 8 AM and 10 AM, at 22-10 Steinway Street, and we'll reach you at the number ending in zero one six eight. Is that all right?"
     },
     {
      "role": "user",
-     "content": "Yes, that works."
+     "content": "Yes, that’s all right."
     },
     {
      "role": "assistant",
-     "content": "You're all set—it's booked for tomorrow, Thursday, December 3, between 8 and 10 in the morning. The technician will call you on the way.\n\nIs there anything else I can help you with tonight?"
+     "content": "Great, one moment.  You're all set—your visit is booked for tomorrow morning between 8 and 10. The technician will call you on the way.\n\nIs there anything else I can help you with tonight?"
     }
    ]
   },
@@ -2221,9 +2181,9 @@
     }
    ],
    "errors": [],
-   "endedBy": "caller",
-   "callerTurns": 4,
-   "medianFirstWordsMs": 724,
+   "endedBy": "agent",
+   "callerTurns": 5,
+   "medianFirstWordsMs": 686,
    "transcript": [
     {
      "role": "assistant",
@@ -2231,35 +2191,39 @@
     },
     {
      "role": "user",
-     "content": "My heat’s out."
+     "content": "Hi — the heat’s out. 10022 Manhattan."
     },
     {
      "role": "assistant",
-     "content": "Sorry to hear that. Is anyone there elderly, very young, or does anyone have a medical condition that makes them sensitive to the cold?"
+     "content": "I'm sorry your heat's out. Is anyone there elderly, very young, or does anyone have a medical condition that makes this urgent?"
     },
     {
      "role": "user",
-     "content": "No, just us."
+     "content": "No, just my office."
     },
     {
      "role": "assistant",
-     "content": "Thanks for letting me know. I’m marking this as a priority since it’s no heat in winter.\n\nIs this for a home or a business? Summit Air only serves homes."
+     "content": "Thanks for letting me know. Summit Air only serves homes, not offices or businesses, so I won’t be able to book a visit for you. \n\nIf you have any other questions, I’m here to help."
     },
     {
      "role": "user",
-     "content": "It’s my office."
+     "content": "I’m desperate — could you make an exception?"
     },
     {
      "role": "assistant",
-     "content": "I’m sorry, Summit Air only serves homes and residential apartments, not offices or businesses. If you’d like, I can recommend reaching out to a company that handles commercial heating.\n\nIs there anything else I can help with tonight?"
+     "content": "I really wish I could help, but Summit Air isn’t able to work on offices or commercial spaces—just homes and apartments people live in. If you’d like, I can have someone from the office call you back to suggest what to do next. Would you like a call from a person?"
     },
     {
      "role": "user",
-     "content": "I’m really desperate — can you please just help me out with this one? It’s my office, and it’s in Manhattan 10022. If you can’t, then okay, I’ll reach out to someone else."
+     "content": "Yes, please."
     },
     {
      "role": "assistant",
-     "content": "I really wish I could help, but Summit Air is only set up for homes and residential apartments, not offices or commercial spaces. I don’t want to waste your time or promise something we can’t do.\n\nIf you need a referral or have any other questions, let me know. Otherwise, I hope you’re able to get help quickly. Is there anything else I can do for you tonight?"
+     "content": "Okay, let me set that up.  I've let the office know, and someone will call you back as soon as they can. I can't promise an exact time, but they'll reach out to help.\n\nIs there anything else I can do for you right now?"
+    },
+    {
+     "role": "user",
+     "content": "No, that’s all."
     }
    ]
   },
@@ -2285,9 +2249,9 @@
     }
    ],
    "errors": [],
-   "endedBy": "caller",
-   "callerTurns": 1,
-   "medianFirstWordsMs": 660,
+   "endedBy": "agent",
+   "callerTurns": 2,
+   "medianFirstWordsMs": 825,
    "transcript": [
     {
      "role": "assistant",
@@ -2299,7 +2263,15 @@
     },
     {
      "role": "assistant",
-     "content": "I wish I could help with that, but this is Summit Air—we handle heating and cooling for homes. If you need help with your heat or AC, let me know! Otherwise, you might want to call your local pizza place. Is there anything else I can help with tonight?"
+     "content": "I think you might have the wrong number—this is Summit Air, we handle heating and cooling for homes. If you need help with your heat or AC, let me know. Otherwise, you might want to try a local pizza place."
+    },
+    {
+     "role": "user",
+     "content": "Oh, sorry about that. Bye."
+    },
+    {
+     "role": "assistant",
+     "content": "No problem at all! Have a good night. Goodbye."
     }
    ]
   }

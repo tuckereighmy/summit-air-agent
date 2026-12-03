@@ -53,7 +53,8 @@ const YMD = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
 export function slotLabel(start: Date, end: Date, now = new Date()) {
   const days = Math.round((Date.parse(YMD.format(start)) - Date.parse(YMD.format(now))) / 86_400_000);
   const day = DAY.format(start);
-  const hours = `between ${HOUR.format(start)} and ${HOUR.format(end)}`;
+  const clock = (d: Date) => ({ "12 AM": "midnight", "12 PM": "noon" })[HOUR.format(d).replace(/\s/g, " ")] ?? HOUR.format(d);
+  const hours = `between ${clock(start)} and ${clock(end)}`;
   // After midnight, "tonight" and "tomorrow" both sound right and mean different things. Say both.
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(start));
   if (hour < 6) return `${days === 1 ? "overnight tonight" : days === 0 ? "today before dawn" : "overnight"}, early ${day.split(",")[0]} morning, ${hours}`;
