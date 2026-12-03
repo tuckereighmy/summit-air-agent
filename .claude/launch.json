@@ -1,0 +1,1 @@
+{ "version": "0.0.1", "configurations": [{ "name": "summit-air", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3020"], "port": 3020 }] }

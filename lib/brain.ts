@@ -23,6 +23,8 @@ export type PassThroughTool = { name: string; description?: string; parameters?:
 export type TurnInput = {
   callId: string; source: "phone" | "test" | "replay"; callerId: string | null; messages: Msg[];
   passThrough: PassThroughTool[]; signal?: AbortSignal; now?: Date;
+  /** Work that must finish but shouldn't hold up the reply. */
+  pending?: Promise<unknown>[];
 };
 export type TurnEvents = { text: (t: string) => void; toolCall: (name: string, args: unknown) => void; done?: () => void };
 
@@ -69,7 +71,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       log("rule", { rule: `Safety: ${danger}`, because: said });
       log("said", { text: DANGER_SCRIPT[danger], scripted: true }, spokenMs);
     } catch (e) { console.error("danger record failed", e); }
-    await Promise.all(logs);
+    await Promise.all([...logs, ...(input.pending ?? [])]);
     return;
   }
 
@@ -123,20 +125,22 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   log("said", { text: full.trim() }, firstMs || undefined);
   log("timing", { database: dbMs, firstWords: firstMs, total: since() });
   await notes;
-  await Promise.all(logs);
+  await Promise.all([...logs, ...(input.pending ?? [])]);
 }
+
+const background = (input: TurnInput, p: Promise<unknown>) => void (input.pending ??= []).push(p.catch((e) => console.error("background", e?.message)));
 
 async function markDanger(callId: string, danger: Danger, said: string, input: TurnInput) {
   const { urgency, reason } = rateUrgency({ danger, now: new Date() });
   await Promise.all([store.patchState(callId, { danger }), store.raiseUrgency(callId, urgency, `${reason}: "${said.slice(0, 160)}"`), store.setOutcome(callId, "safety")]);
   const id = await store.openAlert(callId, "danger", `${danger.replace("_", " ")} reported. Caller was told to leave and call 911.`);
-  if (id) await fireAlert(id, input.source);
+  if (id) background(input, fireAlert(id, input.source));
 }
 
 async function markPriority(callId: string, reason: string, summary: string, input: TurnInput, log: (k: string, d: unknown) => void) {
   if (await store.raiseUrgency(callId, "priority", reason)) log("rule", { rule: "Priority", because: reason });
   const id = await store.openAlert(callId, "priority", summary);
-  if (id) { log("alert", { id, summary }); await fireAlert(id, input.source); }
+  if (id) { log("alert", { id, summary }); background(input, fireAlert(id, input.source)); }
 }
 
 async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, now: Date, log: (k: string, d: unknown, ms?: number) => void) {
