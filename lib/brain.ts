@@ -223,8 +223,9 @@ function makeTools(c: {
         zip: z.string(), issue_type: z.enum(ISSUE_TYPES),
         someone_at_risk: z.boolean().nullable().describe("null if you haven't asked"),
         not_before: z.string().nullable().describe("YYYY-MM-DD if they asked for a later day, otherwise null"),
+        part_of_day: z.enum(["any", "morning", "afternoon", "evening"]).describe("Use when they ask for daytime or say a time doesn't work. 'any' finds the soonest."),
       }),
-      execute: run("find_times", async (a: { zip: string; issue_type: (typeof ISSUE_TYPES)[number]; someone_at_risk: boolean | null; not_before: string | null }) => {
+      execute: run("find_times", async (a: { zip: string; issue_type: (typeof ISSUE_TYPES)[number]; someone_at_risk: boolean | null; not_before: string | null; part_of_day: fsm.PartOfDay }) => {
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) return { error: "First ask if anyone there is elderly, very young, or has a medical condition." };
         const area = serviceArea(a.zip);
         if (area.status === "bad_zip") return { error: "That isn't a five-digit ZIP. Ask again." };
@@ -234,10 +235,10 @@ function makeTools(c: {
         if (urgency === "priority") await markPriority(input.callId, reason, `${reason}. ZIP ${a.zip}.`, { hasAddress: false, better: false }, input, log);
         else await store.raiseUrgency(input.callId, urgency, reason);
         const after = a.not_before ? new Date(`${a.not_before}T05:00:00Z`) : undefined;
-        const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", after });
+        const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", after, part: a.part_of_day });
         await save({ offered: slots.map(({ id, label }) => ({ id, label })) });
-        if (!slots.length) return { slots: [], note: "Nothing open. Use create_callback with reason 'no_times'." };
-        return { priority: urgency === "priority", slots: slots.map(({ id, label }) => ({ slot_id: id, time: label })), note: "Offer one or two." };
+        if (!slots.length) return { slots: [], note: "Nothing open for that. Try part_of_day 'any' or a later day first. If there's still nothing, use create_callback with reason 'no_times'." };
+        return { priority: urgency === "priority", slots: slots.map(({ id, label }) => ({ slot_id: id, time: label })), note: "Offer one or two. These are only the first matches. If none work, ask when is better and search again with part_of_day or not_before." };
       }),
     }),
 

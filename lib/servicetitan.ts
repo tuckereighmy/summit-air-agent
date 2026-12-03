@@ -44,12 +44,17 @@ export function slotLabel(start: Date, end: Date, now = new Date()) {
   return `${prefix}, between ${HOUR.format(start)} and ${HOUR.format(end)}`;
 }
 
-export async function openSlots(opts: { borough: string; priority: boolean; after?: Date; limit?: number }): Promise<Slot[]> {
+export type PartOfDay = "any" | "morning" | "afternoon" | "evening";
+const HOURS: Record<PartOfDay, [number, number]> = { any: [0, 24], morning: [8, 12], afternoon: [12, 17], evening: [17, 22] };
+
+export async function openSlots(opts: { borough: string; priority: boolean; after?: Date; limit?: number; part?: PartOfDay }): Promise<Slot[]> {
   const earliest = new Date(Math.max(Date.now() + 45 * 60_000, opts.after?.getTime() ?? 0)).toISOString();
+  const [from, to] = HOURS[opts.part ?? "any"];
   const rows = await sql`select distinct on (s.starts_at) s.id, s.starts_at, s.ends_at
     from servicetitan.time_slots s join servicetitan.technicians t on t.id = s.technician_id
     where s.status = 'open' and s.starts_at >= ${earliest} and ${opts.borough} = any(t.boroughs)
       and (${opts.priority} or s.priority_only = false)
+      and extract(hour from s.starts_at at time zone 'America/New_York') >= ${from}::int and extract(hour from s.starts_at at time zone 'America/New_York') < ${to}::int
     order by s.starts_at, s.priority_only limit ${opts.limit ?? 3}`;
   return rows.map((r) => ({ id: r.id, label: slotLabel(new Date(r.starts_at), new Date(r.ends_at)), startsAt: new Date(r.starts_at).toISOString() }));
 }
