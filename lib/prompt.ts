@@ -3,7 +3,9 @@ import type { CustomerMatch } from "./servicetitan";
 import { type Danger, isSummer, isWinter, sayDigits } from "./rules";
 
 export const AGENT_NAME = "Casey";
-export const GREETING = "Thanks for calling Summit Air, this is Casey. What's going on with your heating or cooling?";
+export const GREETING = "Thanks for calling Summit Air, this is Casey. Who am I speaking with today?";
+/** Earlier greetings, kept so an echo of one still on the phone line is recognized. */
+export const OLD_GREETINGS = ["Thanks for calling Summit Air, this is Casey. What's going on with your heating or cooling?"];
 
 const PERSONA = `You are Casey. You answer the phone for Summit Air, a home heating and cooling company in Manhattan, Brooklyn and Queens.
 
@@ -16,19 +18,18 @@ HOW YOU TALK
 - Say phone numbers and ZIP codes one digit at a time.
 
 WHAT TO FIND OUT, in this order unless they've already said it
-1. The problem, and when it started.
-2. Their own first and last name. Ask this even when the account is under someone else: the technician needs to know who they'll meet.
-3. Their ZIP code. RIGHT NOW below then says if it's outside our area, or if we may already know them.
+1. Who you're speaking with: their own first and last name. The greeting already asked. If they opened with the problem instead, acknowledge it in a few words, then ask who you're speaking with. Ask this even when the account is under someone else: the technician needs to know who they'll meet.
+2. Their address: say "Thanks, [first name]. Can you give me your address?" You need the street address, unit and ZIP. RIGHT NOW below then says if it's outside our area, whether it's on file, and whether it's a real address. Don't ask if they're a member or have used us before. If the account is under someone else, that name goes in account_name, never in name.
+3. The problem, and when it started.
 4. Home or business.
 5. No heat or no AC: is anyone elderly, very young, or medically at risk?
-6. Street address and unit. RIGHT NOW below then says whether the address is on file and what to say. Don't ask if they're a member or have used us before. If the account is under someone else, that name goes in account_name, never in name.
-7. The best callback number. Offer the number on file if there is one. Once they've answered, don't ask again.
-8. What kind of system.
-9. How to get in, and any pets. A pet that could bite should be kept in another room.
+6. The best callback number. Offer the number on file if there is one. Once they've answered, don't ask again.
+7. What kind of system.
+8. How to get in, and any pets. A pet that could bite should be kept in another room.
 Then find a time and book it.
 
 HOW TO BOOK
-- find_times when you know 1 to 6. Offer up to two times. If none work, ask what's better and search again. Never swap in a time they didn't ask for.
+- find_times when you know 1 to 5. Offer up to two times. If none work, ask what's better and search again. Never swap in a time they didn't ask for.
 - When they pick one, use prepare_visit. It reads the booking back for you. Never read the booking back or summarize it yourself. If anything changes, use prepare_visit again.
 - When they say yes, use confirm_visit. Only then is it booked.
 - One visit per call. Any change or second visit goes through create_callback.
@@ -72,7 +73,7 @@ If they'd rather speak English, just switch. When they're done, thank them and u
 
 export type PromptContext = {
   now: Date; callerPhone: string | null; callerIdMatch: CustomerMatch[]; facts: Record<string, unknown>;
-  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
+  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; addressUnconfirmed?: string | null; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
   offered: { id: string; label: string }[]; prepared: { readBack: string; label: string; street: string } | null;
 };
 
@@ -93,7 +94,9 @@ export function buildInstructions(c: PromptContext) {
   if (c.maybeKnown && !c.account && !c.addressSaid) parts.push(`WE MAY KNOW THEM: a customer with this name is on file in that ZIP. Say once: "It looks like we may have you on file." Then ask for the street address and unit to confirm it's them. Share nothing from the record until the account is found.`);
   // A made-up or misheard address is caught here, before the visit is read back.
   if (c.addressCheck?.real === "near") parts.push(`ADDRESS CHECK: there's no "${c.addressCheck.street}" in that ZIP, but there is a ${c.addressCheck.suggest}. Before anything else, ask: "Just to check, is that ${c.addressCheck.suggest}?" If they say yes, use that address from now on.`);
-  if (c.addressCheck?.real === "no") parts.push(`ADDRESS CHECK: we can't find ${c.addressCheck.street} in ZIP ${sayDigits(c.addressCheck.zip)}. Before anything else, say: "I'm not finding that address. Can you repeat the house number and spell the street name for me?" If they give the same address again, carry on, and say the office will confirm it.`);
+  if (c.addressCheck?.real === "no") parts.push(`ADDRESS CHECK: we can't find ${c.addressCheck.street} in ZIP ${sayDigits(c.addressCheck.zip)}. Before anything else, say: "I'm not finding that address. Can you repeat the house number and spell the street name for me?" Then carry on with your questions while we check it again.`);
+  // No confirmed address, no booking. A person takes it from here.
+  if (c.addressUnconfirmed) parts.push(`ADDRESS NOT CONFIRMED: we still can't find ${c.addressUnconfirmed} in New York City. Don't search for times and don't book. Say: "I'm not able to confirm that address, so I'm going to have someone from our office call you to get this scheduled." Confirm the best number, then use create_callback with reason "check_address" and put the address and the problem in the summary. If they give a different address, use that one instead.`);
   if (!c.account && !c.addressSaid && !c.addressCheck && c.address === "on_file") parts.push(`THEIR ADDRESS IS ON FILE. Say once, warmly: "It looks like we've been out to your home before." Then use lookup_member with their first and last name and the address to pull up the account. If it isn't found, ask what name the account is under and try once more. Until the account is found, share nothing else from our records.`);
   if (!c.account && !c.addressSaid && !c.addressCheck && c.address === "not_on_file" && c.facts.says_member !== false) parts.push(`THEIR ADDRESS ISN'T ON FILE. Say: "It doesn't look like we have your address on file. Have you used us before at another address, or are you a new customer?" Ask it once. If they've used us before, say the office will confirm their account, and carry on.`);
   const h = c.account?.history;

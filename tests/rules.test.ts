@@ -150,8 +150,9 @@ test("right street, wrong ZIP", () => assert.deepEqual(judgeAddress("55 Berry St
 test("5th Avenue is 5 AVENUE", () => assert.deepEqual(judgeAddress("350 5th Avenue", "10118", city), { found: "yes" }));
 test("Queens house number", () => assert.deepEqual(judgeAddress("2210 Steinway Street", "11105", city), { found: "yes" }));
 test("East 72nd Street", () => assert.deepEqual(judgeAddress("200 East 72nd St", "10021", city), { found: "yes" }));
-for (const e of ["Air, this is Casey.", "What's going on with your heating?"]) test(`echo: ${e}`, () => assert.equal(isEcho(e, GREETING), true));
-for (const e of ["Hey Casey.", "My heating is out.", "this is Tucker"]) test(`not an echo: ${e}`, () => assert.equal(isEcho(e, GREETING), false));
+import { OLD_GREETINGS } from "../lib/prompt";
+for (const e of ["Air, this is Casey.", "What's going on with your heating?", "Who am I speaking with today?"]) test(`echo: ${e}`, () => assert.equal(isEcho(e, [GREETING, ...OLD_GREETINGS]), true));
+for (const e of ["Hey Casey.", "My heating is out.", "this is Tucker"]) test(`not an echo: ${e}`, () => assert.equal(isEcho(e, [GREETING, ...OLD_GREETINGS]), false));
 test("holding a spot is a claim", () => assert.equal(claimsBooked("Great, I’ll hold that spot for you."), true));
 test("I'll have someone call is a promise", () => assert.equal(promisesCallback("I'll have someone from the office call you to discuss pricing."), true));
 test("says used before, address not on file: still said", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", facts: { says_member: true } }), /doesn't look like we have your address/));
@@ -164,4 +165,6 @@ test("area code means ZIP", () => assert.equal(heardZip("Hey, my heat's out. Um,
 test("my area code is", () => assert.equal(heardZip("my area code is 11249"), "11249"));
 test("priority is said once", () => assert.match(buildInstructions({ ...ctx, urgency: "priority", urgencyReason: "No heat in winter", prioritySaid: true }), /Don't say it again/));
 test("returning customer is recognized by name and ZIP", () => assert.match(buildInstructions({ ...ctx, maybeKnown: true }), /we may have you on file/));
-test("name comes before the address", () => { const p = buildInstructions({ ...ctx }); assert.ok(p.indexOf("first and last name") < p.indexOf("Street address and unit")); });
+test("name, then address, then the problem", () => { const p = buildInstructions({ ...ctx }); assert.ok(p.indexOf("first and last name") < p.indexOf("Can you give me your address") && p.indexOf("Can you give me your address") < p.indexOf("The problem, and when it started")); });
+test("greeting asks who's calling", () => assert.match(GREETING, /Who am I speaking with/));
+test("no confirmed address goes to a person", () => assert.match(buildInstructions({ ...ctx, addressUnconfirmed: "1503 Creek Road" }), /someone from our office call you/));

@@ -25,10 +25,10 @@ export const promisesCallback = (t: string) => {
 export const promisesNote = (t: string) => /\bi(?:'ll| will) (?:note|make a note|pass|let (?:them|the office))/i.test(plain(t));
 
 /** On speakerphone, Cartesia sometimes hears the agent's own greeting as the caller. */
-export const isEcho = (said: string, greeting: string) => {
+export const isEcho = (said: string, greetings: string | string[]) => {
   const flat = (t: string) => plain(t).toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
   const s = flat(said);
-  return s.split(" ").length >= 3 && flat(greeting).includes(s);
+  return s.split(" ").length >= 3 && [greetings].flat().some((g) => flat(g).includes(s));
 };
 
 // ── Did it really ask? ──────────────────────────────────────────────────

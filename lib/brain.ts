@@ -11,7 +11,7 @@ import { gateway, generateText, isStepCount, jsonSchema, Output, streamText, too
 import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import { z } from "zod";
 import { fireAlert } from "./alerts";
-import { buildInstructions, GREETING } from "./prompt";
+import { buildInstructions, GREETING, OLD_GREETINGS } from "./prompt";
 import { checkAddress } from "./address";
 import { claimsBooked, claimsChanged, inSpanish, isEcho, isQuietNote, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
 import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, heardZip, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
@@ -134,7 +134,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   const dbMs = since();
   if (said) log("heard", { text: said });
   // The agent's own greeting, heard back through a speakerphone. Don't answer it as if the caller said it.
-  if (turn <= 2 && said && !danger && !call.state.danger && isEcho(said, GREETING)) {
+  if (turn <= 2 && said && !danger && !call.state.danger && isEcho(said, [GREETING, ...OLD_GREETINGS])) {
     ev.text("Go ahead, I'm listening."); ev.done?.();
     log("rule", { rule: "Ignored an echo", because: "The caller's line was the agent's own greeting" });
     log("said", { text: "Go ahead, I'm listening.", scripted: true }, since());
@@ -186,6 +186,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     offered: call.state.offered ?? [],
     callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : "not_on_file") : null,
     maybeKnown: !!call.state.maybe?.known, prioritySaid: messages.some((m) => m.role === "assistant" && /\bpriority\b/i.test(m.content)),
+    addressUnconfirmed: addressUnconfirmed(call.state.address, messages) ? call.state.address!.street : null,
     addressSaid: messages.some((m) => m.role === "assistant" && /\bon file\b|been out to your home/i.test(m.content)),
     addressCheck: pendingAddressCheck(call.state.address, messages, call.facts.zip ? String(call.facts.zip) : ""), askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
     prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
@@ -210,6 +211,8 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     if (spanish) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member"]) delete tools[k];
     // One visit per call. Anything after that goes to a person, so nothing can sound changed when it isn't.
     if (call.state.visitId) for (const k of ["find_times", "prepare_visit", "confirm_visit"]) delete tools[k];
+    // No confirmed address, no booking. It goes to a person.
+    if (addressUnconfirmed(call.state.address, messages)) for (const k of ["find_times", "prepare_visit", "confirm_visit"]) delete tools[k];
     if (call.state.danger) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member", "report_danger"]) delete tools[k];
     // On a safety call, code has already asked the office to call back (below), so Casey never "sets that up".
     if (call.state.danger) delete tools.create_callback;
@@ -332,6 +335,15 @@ async function lookUpAddress(call: store.CallRow, street: string, unit: string |
 }
 /** Has the agent already asked about an address the city doesn't list? */
 const askedAboutAddress = (a: NonNullable<store.CallState["address"]>, agentWords: string) => a.real === "near" ? agentWords.toLowerCase().includes((a.suggest ?? "\u0000").toLowerCase()) : /not finding that address|can't find that address|couldn't find that address|spell the street/i.test(agentWords);
+/**
+ * We asked about the address, the caller answered, the notes caught up, and it still isn't a real one.
+ * The turn right after the question doesn't count: the notes haven't heard the answer yet.
+ */
+function addressUnconfirmed(a: store.CallState["address"], messages: Msg[]) {
+  if (!a || a.onFile || (a.real !== "near" && a.real !== "no")) return false;
+  const at = messages.findIndex((m) => m.role === "assistant" && askedAboutAddress(a, m.content));
+  return at >= 0 && messages.slice(at + 1).filter((m) => m.role === "user" && !isQuietNote(m.content)).length >= 2;
+}
 function pendingAddressCheck(a: store.CallState["address"], messages: Msg[], zip: string) {
   if (!a || a.onFile || (a.real !== "near" && a.real !== "no")) return null;
   if (askedAboutAddress(a, messages.filter((m) => m.role === "assistant").map((m) => m.content).join("\n"))) return null;
@@ -546,7 +558,9 @@ export function makeTools(c: {
         const all = (role: string) => input.messages.filter((m) => m.role === role && !isQuietNote(m.content)).map((m) => m.content).join("\n");
         // A made-up or misheard address has to be questioned once before it's read back.
         const addr = await lookUpAddress(call, a.street, a.unit, a.zip, log).catch(() => null);
-        if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no") && !askedAboutAddress(addr, all("assistant")))
+        if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no") && askedAboutAddress(addr, all("assistant")))
+          return { error: `We can't confirm ${a.street} is a real address, so this can't be booked. Say someone from the office will call to get it scheduled, confirm the best number, and use create_callback with reason "check_address". If they gave a different address, use prepare_visit with that one.` };
+        if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no"))
           missing.push(addr.real === "near" ? `to check the address: ask "Is that ${addr.suggest}?"` : "to check the address: say you're not finding it, and ask them to repeat the house number and spell the street name");
         missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId || !!state.address?.onFile, systemOnFile: !!state.lookup?.history?.last?.system, access: a.access_notes }));
         // The technician needs the caller's name, not the account holder's.
@@ -570,8 +584,6 @@ export function makeTools(c: {
         const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, started: a.started, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
         // The technician gets what's on file plus anything new. Casey never sees or says the notes on file.
         visit.accessNotes = withAccessOnFile(state.lookup?.access, a.access_notes);
-        // The caller stood by an address the city doesn't list. Book it, but tell the office.
-        if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no")) visit.accessNotes = `ADDRESS NOT VERIFIED, confirm before sending anyone. ${visit.accessNotes}`;
         const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, in ${area.borough}, and we'll reach you at the number ending in ${sayDigits(phone!.slice(-4))}. Is that all right?`;
         // If the agent already read back this exact visit and the caller said yes, don't make them hear it twice.
         const alreadyRead = heardReadBack(c.lastAgent, { label: slot.label, street: a.street, unit: a.unit, phone: phone! }), saidYes = clearYes(said);
@@ -616,7 +628,7 @@ export function makeTools(c: {
 
     create_callback: tool({
       description: "Asks the office to call the caller back. Use when they want a person, are upset, are on a county line, when there are no times, to change or cancel a booking, about billing, a late technician or a complaint, after a system failure, or for safety follow-up.",
-      inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "no_times", "change_booking", "system_failure", "commercial", "safety", "spanish", "billing", "running_late", "complaint", "cancel", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
+      inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "check_address", "no_times", "change_booking", "system_failure", "commercial", "safety", "spanish", "billing", "running_late", "complaint", "cancel", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
       execute: run("create_callback", async (a: any) => {
         const number = phoneDigits(a.phone) ?? phoneDigits(state.lookup?.phone) ?? c.callerPhone;
         if (!number && a.reason !== "safety" && a.reason !== "commercial") return { created: false, error: "We don't have a number to call. Ask for their name and best number, then try again." };
