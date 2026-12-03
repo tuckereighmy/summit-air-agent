@@ -12,7 +12,7 @@ import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import { z } from "zod";
 import { fireAlert } from "./alerts";
 import { buildInstructions, GREETING, OLD_GREETINGS } from "./prompt";
-import { checkAddress } from "./address";
+import { checkAddress, respell, spelledOut, spellsStreet } from "./address";
 import { claimsBooked, claimsChanged, firstNameHeard, inSpanish, isEcho, isQuietNote, repeatedQuestion, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
 import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, heardZip, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
 import { sql } from "./db";
@@ -122,7 +122,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   }
   // Is this an address we've been to, and is it a real one? Checked once per address, as soon as the notes have it.
   if (call.facts.street && !call.state.danger && !call.state.lookup?.customerId) await lookUpAddress(call, String(call.facts.street), call.facts.unit ?? null, call.facts.zip ? String(call.facts.zip) : null, log);
-  await acceptSuggestedAddress(call, messages, log).catch(() => {});
+  await acceptSpelledAddress(call, messages, log).catch(() => {});
   // Name and ZIP are asked first. If a customer with that name is on file in that ZIP, Casey can say so before the address.
   const earlyZip = (heardZip(said) ?? (call.facts.zip ? String(call.facts.zip) : "")).replace(/\D/g, ""), who = String(call.facts.account_name ?? call.facts.name ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (who.length >= 2 && earlyZip.length === 5 && !call.state.danger && !call.state.lookup?.customerId) {
@@ -185,7 +185,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
     account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)), accessOnFile: !!call.state.lookup.access, history: call.state.lookup.history } : null,
     offered: call.state.offered ?? [],
-    callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : "not_on_file") : null,
+    callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : call.state.address.real === "yes" ? "not_on_file" : null) : null,
     maybeKnown: !!call.state.maybe?.known, prioritySaid: messages.some((m) => m.role === "assistant" && /\bpriority\b/i.test(m.content)),
     heardName: turn === 1 && !call.facts.name ? firstNameHeard(said) : null,
     confirmedAddress: call.state.address?.verified && call.facts.street && fsm.streetKey(call.state.address.verified) !== fsm.streetKey(String(call.facts.street)) ? call.state.address.verified : null,
@@ -341,19 +341,27 @@ async function lookUpAddress(call: store.CallRow, street: string, unit: string |
   if (!onFile && real) log("rule", { rule: real.found === "yes" ? "Address is real" : real.found === "near" ? "Address is close to a real one" : "Address not found in New York City", because: real.found === "near" ? `${street} → ${real.suggest}` : street });
   return address;
 }
-/** "Is that 55 Berry Street?" and the caller didn't say no: that's the address. Decided in code, the moment they answer. */
-async function acceptSuggestedAddress(call: store.CallRow, messages: Msg[], log: (k: string, d: unknown) => void) {
+const ASKED_TO_SPELL = /spell the street|spell it out|spell that|not finding that address/i;
+/** The caller spelled the street. If the spelling is a real street at that number and ZIP, that's the address. Decided in code. */
+async function acceptSpelledAddress(call: store.CallRow, messages: Msg[], log: (k: string, d: unknown) => void) {
   const a = call.state.address;
-  if (!a || a.onFile || a.real !== "near" || !a.suggest) return;
-  const at = messages.findIndex((m) => m.role === "assistant" && m.content.toLowerCase().includes(a.suggest!.toLowerCase()));
-  const answer = at < 0 ? undefined : messages.slice(at + 1).find((m) => m.role === "user" && !isQuietNote(m.content))?.content;
-  if (!answer || /\b(?:no|nope|nah|not|wrong|incorrect|isn't|different)\b/i.test(answer.replace(/[’]/g, "'"))) return;
-  call.state.address = { ...a, street: a.suggest, real: "yes", verified: a.suggest };
+  if (!a || a.onFile || (a.real !== "near" && a.real !== "no")) return;
+  const at = messages.findIndex((m) => m.role === "assistant" && ASKED_TO_SPELL.test(m.content));
+  if (at < 0) return;
+  const letters = messages.slice(at + 1).filter((m) => m.role === "user" && !isQuietNote(m.content)).map((m) => spelledOut(m.content)).find(Boolean);
+  if (!letters) return;
+  let real: string | null = a.suggest && spellsStreet(letters, a.suggest) ? a.suggest : null;
+  if (!real) {
+    const tried = respell(a.street, letters), found = await checkAddress(tried, a.key.split("|")[2] ?? "");
+    real = found?.found === "yes" ? tried : found?.found === "near" && spellsStreet(letters, found.suggest) ? found.suggest : null;
+  }
+  if (!real) return;
+  call.state.address = { ...a, street: real, real: "yes", verified: real };
   await store.patchState(call.id, { address: call.state.address });
-  log("rule", { rule: "Caller confirmed the address", because: `${a.street} → ${a.suggest}` });
+  log("rule", { rule: "Caller spelled the street", because: `${a.street} → ${real}` });
 }
 /** Has the agent already asked about an address the city doesn't list? */
-const askedAboutAddress = (a: NonNullable<store.CallState["address"]>, agentWords: string) => a.real === "near" ? agentWords.toLowerCase().includes((a.suggest ?? "\u0000").toLowerCase()) : /not finding that address|can't find that address|couldn't find that address|spell the street/i.test(agentWords);
+const askedAboutAddress = (_a: NonNullable<store.CallState["address"]>, agentWords: string) => ASKED_TO_SPELL.test(agentWords);
 /**
  * We asked about the address, the caller answered, the notes caught up, and it still isn't a real one.
  * The turn right after the question doesn't count: the notes haven't heard the answer yet.
@@ -577,14 +585,14 @@ export function makeTools(c: {
         const all = (role: string) => input.messages.filter((m) => m.role === role && !isQuietNote(m.content)).map((m) => m.content).join("\n");
         // A made-up or misheard address has to be questioned once before it's read back.
         await lookUpAddress(call, a.street, a.unit, a.zip, log).catch(() => null);
-        await acceptSuggestedAddress(call, input.messages, log).catch(() => {});
+        await acceptSpelledAddress(call, input.messages, log).catch(() => {});
         const addr = state.address ?? null;
         // Book the real spelling, not the misheard one.
         if (addr?.real === "yes" && addr.verified) a.street = addr.verified;
         if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no") && askedAboutAddress(addr, all("assistant")))
           return { error: `We can't confirm ${a.street} is a real address, so this can't be booked. Say someone from the office will call to get it scheduled, confirm the best number, and use create_callback with reason "check_address". If they gave a different address, use prepare_visit with that one.` };
         if (addr && !addr.onFile && (addr.real === "near" || addr.real === "no"))
-          missing.push(addr.real === "near" ? `to check the address: ask "Is that ${addr.suggest}?"` : "to check the address: say you're not finding it, and ask them to repeat the house number and spell the street name");
+          missing.push(`to check the address: say "I'm not finding that address. Can you spell the street name for me?"`);
         missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId || !!state.address?.onFile, systemOnFile: !!state.lookup?.history?.last?.system, access: a.access_notes }));
         // The technician needs the caller's name, not the account holder's.
         const own = String(call.facts.name ?? ""), ownFirst = own.trim().split(/\s+/)[0]?.toLowerCase(), givenFirst = a.name.trim().split(/\s+/)[0]?.toLowerCase();

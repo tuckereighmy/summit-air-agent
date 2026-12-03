@@ -24,6 +24,20 @@ function distance(a: string, b: string) {
   return row[b.length];
 }
 
+/** Letters the caller spelled out: "B E R R Y", "B-E-R-R-Y" or "b. e. r. r. y." give "berry". */
+export function spelledOut(said: string): string | null {
+  let best = "", run = "";
+  for (const w of said.split(/[\s.,;:!?-]+/)) { run = /^[A-Za-z]$/.test(w) ? run + w : ""; if (run.length > best.length) best = run; }
+  return best.length >= 3 ? best.toLowerCase() : null;
+}
+/** Is this spelling the street in that address, give or take one letter? */
+export const spellsStreet = (letters: string, address: string) => distance(letters, nameOf(address.trim().split(/\s+/).slice(1).join(" "))) <= 1;
+/** The caller's address with the street name swapped for what they spelled. */
+export function respell(street: string, letters: string) {
+  const w = street.trim().split(/\s+/), last = w.at(-1) ?? "";
+  return [w[0], tidy(letters), ...(w.length > 2 && SUFFIXES[last.toLowerCase().replace(/\./g, "")] ? [tidy(last)] : ["Street"])].join(" ");
+}
+
 /** Compares what the caller said with the city's listings. Plain code, so it can be tested. */
 export function judgeAddress(street: string, zip: string, listings: Listing[]): AddressCheck {
   const [first, ...rest] = street.trim().split(/\s+/), said = rest.join(" ");

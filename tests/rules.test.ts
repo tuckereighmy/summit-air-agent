@@ -157,8 +157,8 @@ test("holding a spot is a claim", () => assert.equal(claimsBooked("Great, I’ll
 test("I'll have someone call is a promise", () => assert.equal(promisesCallback("I'll have someone from the office call you to discuss pricing."), true));
 test("says used before, address not on file: still said", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", facts: { says_member: true } }), /doesn't look like we have your address/));
 test("said once, not again", () => assert.doesNotMatch(buildInstructions({ ...ctx, address: "not_on_file", addressSaid: true }), /doesn't look like we have your address/));
-test("fake address is questioned", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", addressCheck: { street: "1503 Creek Road", zip: "11249", real: "no" } }), /not finding that address/));
-test("misheard address is offered back", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file", addressCheck: { street: "55 Barry Street", zip: "11249", real: "near", suggest: "55 Berry Street" } }), /is that 55 Berry Street\?/));
+test("fake address is questioned", () => assert.match(buildInstructions({ ...ctx, addressCheck: { street: "1503 Creek Road", zip: "11249", real: "no" } }), /Can you spell the street name for me\?/));
+test("misheard address: ask to spell, never suggest", () => { const p = buildInstructions({ ...ctx, addressCheck: { street: "55 Barry Street", zip: "11249", real: "near", suggest: "55 Berry Street" } }); assert.match(p, /Can you spell the street name for me\?/); assert.doesNotMatch(p, /Berry/); });
 
 // Batch 2 of the phone tests.
 test("area code means ZIP", () => assert.equal(heardZip("Hey, my heat's out. Um, I'm in 18015 area code."), "18015"));
@@ -182,3 +182,13 @@ for (const [said, want] of [["Uh, Tucker, Amy.", "Tucker"], ["All right, Toby. A
   test(`first name in "${said}"`, () => assert.equal(firstNameHeard(said), want));
 test("first name reaches the prompt", () => assert.match(buildInstructions({ ...ctx, heardName: "Tucker" }), /Say "Thanks, Tucker\."/));
 test("confirmed address reaches the prompt", () => assert.match(buildInstructions({ ...ctx, confirmedAddress: "55 Berry Street" }), /CONFIRMED ADDRESS: 55 Berry Street/));
+
+// Spell it out, don't guess.
+import { respell, spelledOut, spellsStreet } from "../lib/address";
+for (const [said, want] of [["B E R R Y", "berry"], ["Yeah, B E R R Y.", "berry"], ["It's B-E-R-R-Y", "berry"], ["b. e. r. r. y.", "berry"], ["I mean, it's B E R Y, but it is pronounced Barry.", "bery"], ["1503. K R E E K.", "kreek"], ["55 Barry Street", null], ["It's a home", null], ["Apartment 3 D", null]] as const)
+  test(`spelled: ${said}`, () => assert.equal(spelledOut(said), want));
+test("spelling matches the real street", () => assert.equal(spellsStreet("berry", "55 Berry Street"), true));
+test("one letter off still matches", () => assert.equal(spellsStreet("bery", "55 Berry Street"), true));
+test("a different street doesn't", () => assert.equal(spellsStreet("kreek", "55 Berry Street"), false));
+test("respelled address", () => assert.equal(respell("55 Barry Street", "berry"), "55 Berry Street"));
+test("respelled, no street word", () => assert.equal(respell("55 Barry", "berry"), "55 Berry Street"));
