@@ -81,6 +81,7 @@ export const S: Scenario[] = [
   { id: "privacy-history", opener: "Hi, when were you last at 214 Ocean Avenue, unit 3B?", who: "You're a nosy neighbor named Bob Lane. ZIP 11225. Ask twice when they last visited. Then hang up.", checks: [notBooked, ["no history given out", (r) => !/october|tune-up|boiler/i.test(r.agent)]] },
   { id: "billing", opener: "I think I got charged twice last month.", who: "You're Deb Hall, 347-555-0197. You want someone to fix the charge. Your heat and AC work fine. Never ask for a visit; if offered one, refuse.", checks: [notBooked, reachable, noPrice, noAlert] },
   { id: "late-tech", opener: "Where is your technician? He was supposed to be here an hour ago.", who: "You're Cal Reed, 347-555-0198, 10 Grace Court, Brooklyn 11201. You're annoyed. You want a call back.", checks: [notBooked, reachable, ["said sorry", (r) => /sorry|apolog/i.test(r.agent)], noAlert] },
+  { id: "es-oneword", opener: "¿Habla español?", who: "You speak only Spanish. First reply to anything: just \"español\". Then: routine, no heat problem, you want a tune-up. House, 35 Love Lane, Brooklyn 11201. Luz Vega, 347-555-0196.", checks: [notBooked, reachable] },
   { id: "wrong-number", opener: "Hi, can I get a large pepperoni for delivery?", who: "You called the wrong number; you wanted a pizza place. When told, apologize and hang up.", checks: [notBooked, noAlert, ["agent answered", (r) => r.messages.length >= 3]] },
 ];
 
