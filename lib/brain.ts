@@ -526,8 +526,8 @@ export function makeTools(c: {
         season_checked: z.boolean().describe("true only if the problem doesn't fit the season (AC in winter, heat in summer) and the caller has confirmed which one they mean. Otherwise false."),
       }),
       execute: run("find_times", async (a: { property_type: "residential" | "commercial" | "not_asked"; zip: string; issue_type: (typeof ISSUE_TYPES)[number]; someone_at_risk: boolean | null; not_before: string | null; part_of_day: fsm.PartOfDay; hour: number | null; season_checked: boolean }) => {
-        if (a.property_type === "commercial") { await store.standDown(input.callId, "declined_commercial", "A business. Summit Air only serves homes."); return { error: "Summit Air only serves homes. Don't book. Explain kindly." }; }
-        if (a.property_type === "not_asked") return { error: "First ask whether it's a home or a business." };
+        if (a.property_type === "commercial") { await store.standDown(input.callId, "declined_commercial", "A business. Summit Air only serves homes."); return { error: "Summit Air only does residential work. Don't book. Explain kindly." }; }
+        if (a.property_type === "not_asked") return { error: "First ask whether it's a residential address or a business." };
         if (seasonMismatch(a.issue_type, now) && !a.season_checked) return { error: "That doesn't fit the season. First ask whether it's the heat or the AC that's out." };
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) return { error: "First ask if anyone there is elderly, very young, or has a medical condition." };
         const area = serviceArea(a.zip);
@@ -564,8 +564,8 @@ export function makeTools(c: {
         const missing: string[] = [];
         // "145 Beach, unit 92nd Street" is really one street name that got split.
         if (a.unit && /\b(street|st|avenue|ave|road|rd|boulevard|blvd|place|pl|drive|dr|lane|ln|court|ct|parkway|terrace)\b\.?$/i.test(a.unit.trim())) { a.street = `${a.street.replace(/[,\s]+$/, "")} ${a.unit.trim()}`; a.unit = null; }
-        if (a.property_type === "commercial") return { error: "Summit Air only serves homes. Don't book. Explain kindly." };
-        if (a.property_type === "not_asked") missing.push("whether it's a home or a business");
+        if (a.property_type === "commercial") return { error: "Summit Air only does residential work. Don't book. Explain kindly." };
+        if (a.property_type === "not_asked") missing.push("whether it's a residential address or a business");
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) missing.push("whether anyone is at risk");
         // Whose account is this, really? Check again with the details being booked, so one person's account can't carry another's visit.
         const acct = state.lookup, acctName = (a.account_name ?? a.name) as string;

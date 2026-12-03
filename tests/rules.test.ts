@@ -194,3 +194,7 @@ test("one letter off still matches", () => assert.equal(spellsStreet("bery", "55
 test("a different street doesn't", () => assert.equal(spellsStreet("kreek", "55 Berry Street"), false));
 test("respelled address", () => assert.equal(respell("55 Barry Street", "berry"), "55 Berry Street"));
 test("respelled, no street word", () => assert.equal(respell("55 Barry", "berry"), "55 Berry Street"));
+
+test("residential or business counts as asked", () => assert.ok(!neverAsked({ agent: "Is this a residential address or a business?", caller: "Residential.", issue: "weak_heat", accountFound: true, systemOnFile: true, access: "doorman" }).some((m) => /residential/.test(m))));
+test("a co-op is an answer", () => assert.ok(!neverAsked({ agent: "", caller: "it's a co-op", issue: "weak_heat", accountFound: true, systemOnFile: true, access: "doorman" }).some((m) => /residential/.test(m))));
+test("prompt asks residential or business", () => assert.match(buildInstructions({ ...ctx }), /Is this a residential address or a business\?/));
