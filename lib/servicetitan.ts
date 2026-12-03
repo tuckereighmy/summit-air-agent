@@ -1,0 +1,94 @@
+/**
+ * The only door to Summit Air's schedule. Today it talks to a SIMULATED
+ * ServiceTitan in Neon. To connect the real one, rewrite this file only.
+ */
+import { randomBytes } from "node:crypto";
+import { sql } from "./db";
+import { phoneDigits } from "./rules";
+
+export type MemberStatus = "active" | "expired" | "not_member" | "unverified";
+export type CustomerMatch = {
+  customerId: string; firstName: string; lastName: string; street: string; unit: string | null;
+  borough: string; zip: string; member: MemberStatus; plan: string | null;
+};
+
+const toMatch = (r: Record<string, any>): CustomerMatch => ({
+  customerId: r.id, firstName: r.first_name, lastName: r.last_name, street: r.street, unit: r.unit,
+  borough: r.borough, zip: r.zip, plan: r.plan,
+  member: r.expires_on == null ? "not_member" : r.active ? "active" : "expired",
+});
+
+export async function findByPhone(phone?: string | null): Promise<CustomerMatch[]> {
+  const d = phoneDigits(phone);
+  if (!d) return [];
+  return (await sql`select c.*, m.plan, m.expires_on, (m.expires_on >= current_date) as active
+    from servicetitan.customers c left join servicetitan.memberships m on m.customer_id = c.id where c.phone = ${d}`).map(toMatch);
+}
+
+export async function findByName(first: string, last: string, zip: string): Promise<CustomerMatch[]> {
+  return (await sql`select c.*, m.plan, m.expires_on, (m.expires_on >= current_date) as active
+    from servicetitan.customers c left join servicetitan.memberships m on m.customer_id = c.id
+    where lower(c.last_name) = lower(${last}) and c.zip = ${zip} and (lower(c.first_name) = lower(${first}) or ${first} = '')`).map(toMatch);
+}
+
+export type Slot = { id: string; label: string; startsAt: string };
+
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
+const HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric" });
+const YMD = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+
+export function slotLabel(start: Date, end: Date, now = new Date()) {
+  const days = Math.round((Date.parse(YMD.format(start)) - Date.parse(YMD.format(now))) / 86_400_000);
+  const day = DAY.format(start);
+  const prefix = days === 0 ? `today, ${day}` : days === 1 ? `tomorrow, ${day}` : day;
+  return `${prefix}, between ${HOUR.format(start)} and ${HOUR.format(end)}`;
+}
+
+export async function openSlots(opts: { borough: string; priority: boolean; after?: Date; limit?: number }): Promise<Slot[]> {
+  const earliest = new Date(Math.max(Date.now() + 45 * 60_000, opts.after?.getTime() ?? 0)).toISOString();
+  const rows = await sql`select distinct on (s.starts_at) s.id, s.starts_at, s.ends_at
+    from servicetitan.time_slots s join servicetitan.technicians t on t.id = s.technician_id
+    where s.status = 'open' and s.starts_at >= ${earliest} and ${opts.borough} = any(t.boroughs)
+      and (${opts.priority} or s.priority_only = false)
+    order by s.starts_at, s.priority_only limit ${opts.limit ?? 3}`;
+  return rows.map((r) => ({ id: r.id, label: slotLabel(new Date(r.starts_at), new Date(r.ends_at)), startsAt: new Date(r.starts_at).toISOString() }));
+}
+
+export type VisitInput = {
+  callId: string; slotId: string; customerId: string | null; name: string; phone: string; street: string; unit: string | null;
+  borough: string; zip: string; issueType: string; issue: string; systemType: string | null; accessNotes: string | null;
+  occupants: string | null; memberStatus: MemberStatus; urgency: string;
+};
+
+/**
+ * Takes the time and saves the visit in one statement, so there is never a
+ * visit without a time or a taken time without a visit.
+ */
+export async function bookVisit(v: VisitInput): Promise<{ ok: true; id: string; repeat?: boolean } | { ok: false; reason: "slot_taken" }> {
+  const existing = await sql`select id from servicetitan.visits where call_id = ${v.callId}`;
+  if (existing[0]) return { ok: true, id: existing[0].id, repeat: true };
+  const id = `SA-${randomBytes(2).toString("hex").toUpperCase()}`;
+  try {
+    const rows = await sql`with slot as (
+        update servicetitan.time_slots set status = 'booked' where id = ${v.slotId} and status = 'open' returning id)
+      insert into servicetitan.visits (id, call_id, slot_id, customer_id, name, phone, street, unit, borough, zip, property_type,
+        issue_type, issue, system_type, access_notes, occupants, member_status, urgency)
+      select ${id}, ${v.callId}, slot.id, ${v.customerId}, ${v.name}, ${v.phone}, ${v.street}, ${v.unit}, ${v.borough}, ${v.zip}, 'residential',
+        ${v.issueType}, ${v.issue}, ${v.systemType}, ${v.accessNotes}, ${v.occupants}, ${v.memberStatus}, ${v.urgency} from slot returning id`;
+    return rows[0] ? { ok: true, id } : { ok: false, reason: "slot_taken" };
+  } catch (error) {
+    // Two copies of the same request at once: the other one won.
+    const again = await sql`select id from servicetitan.visits where call_id = ${v.callId}`;
+    if (again[0]) return { ok: true, id: again[0].id, repeat: true };
+    throw error;
+  }
+}
+
+export async function createCallback(c: { callId: string; reason: string; name: string | null; phone: string | null; summary: string }) {
+  const id = `CB-${randomBytes(2).toString("hex").toUpperCase()}`;
+  const rows = await sql`insert into servicetitan.callbacks (id, call_id, reason, name, phone, summary)
+    values (${id}, ${c.callId}, ${c.reason}, ${c.name}, ${c.phone}, ${c.summary})
+    on conflict (call_id, reason) do update set name = coalesce(excluded.name, callbacks.name),
+      phone = coalesce(excluded.phone, callbacks.phone), summary = excluded.summary returning id`;
+  return rows[0].id as string;
+}

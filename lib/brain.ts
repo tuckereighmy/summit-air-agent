@@ -1,0 +1,291 @@
+/**
+ * One caller turn, start to finish:
+ *   1. Safety check in plain code, before any AI.
+ *   2. Reply: the model talks and uses our tools.
+ *   3. Notes: a second, smaller model reads the same words and fills in the
+ *      job details beside the call, so note-taking never slows the reply.
+ * Every step is written to the dashboard.
+ */
+import { createHash } from "node:crypto";
+import { gateway, generateText, isStepCount, jsonSchema, Output, streamText, tool } from "ai";
+import { z } from "zod";
+import { fireAlert } from "./alerts";
+import { buildInstructions } from "./prompt";
+import { DANGER_SCRIPT, detectDanger, ISSUE_TYPES, phoneDigits, rateUrgency, serviceArea, type Danger } from "./rules";
+import * as fsm from "./servicetitan";
+import * as store from "./store";
+
+export const REPLY_MODEL = process.env.REPLY_MODEL || "openai/gpt-4.1";
+const NOTES_MODEL = process.env.NOTES_MODEL || "openai/gpt-5.4-mini";
+
+export type Msg = { role: "user" | "assistant"; content: string };
+export type PassThroughTool = { name: string; description?: string; parameters?: any };
+export type TurnInput = {
+  callId: string; source: "phone" | "test" | "replay"; callerId: string | null; messages: Msg[];
+  passThrough: PassThroughTool[]; signal?: AbortSignal; now?: Date;
+};
+export type TurnEvents = { text: (t: string) => void; toolCall: (name: string, args: unknown) => void; done?: () => void };
+
+export const VERSION = `${(process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7)}-${createHash("sha1")
+  .update(buildInstructions.toString() + buildInstructions({ now: new Date(0), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null }))
+  .digest("hex").slice(0, 5)}`;
+
+const notesSchema = z.object({
+  issue_type: z.enum(ISSUE_TYPES).nullable(),
+  issue: z.string().nullable().describe("The problem in the caller's words, under 15 words"),
+  started: z.string().nullable(),
+  property_type: z.enum(["residential", "commercial"]).nullable(),
+  someone_at_risk: z.boolean().nullable().describe("true if anyone at the home is elderly, an infant or very young, pregnant, or has a medical condition. false only if the caller said nobody is. null if not discussed."),
+  who_is_at_risk: z.string().nullable(),
+  name: z.string().nullable(), callback_phone: z.string().nullable(),
+  street: z.string().nullable(), unit: z.string().nullable(), zip: z.string().nullable(),
+  says_member: z.boolean().nullable(), renter: z.boolean().nullable(),
+  system: z.string().nullable(), access: z.string().nullable(),
+});
+const NOTES_PROMPT = `You take notes for an HVAC dispatcher from a live phone call. Fill in only what the caller said or clearly confirmed. Use null for anything not said. Never guess. issue_type: no_heat and no_ac mean it isn't working at all; weak_heat and weak_ac mean it runs but poorly; maintenance is a routine tune-up with nothing broken. An apartment or house is residential. A store, office, restaurant, or a landlord's whole building is commercial. Judge risk by meaning, not just exact words: "my mom's eighty two", "my wife has COPD", "we have a newborn" are all true.`;
+
+export async function runTurn(input: TurnInput, ev: TurnEvents) {
+  const t0 = performance.now();
+  const since = () => Math.round(performance.now() - t0);
+  const { callId, messages, signal } = input;
+  const now = input.now ?? new Date();
+  const turn = messages.filter((m) => m.role === "user").length;
+  const said = messages.filter((m) => m.role === "user").at(-1)?.content ?? "";
+  const lastAgent = messages.filter((m) => m.role === "assistant").at(-1)?.content ?? "";
+  const logs: Promise<unknown>[] = [];
+  const log = (kind: string, data: unknown, ms?: number) => void logs.push(store.step(callId, turn, kind, data, ms));
+
+  // ── 1. Safety first. No database and no AI needed to say this. ──
+  const danger = detectDanger(said, lastAgent);
+  const alreadyWarned = messages.some((m) => m.role === "assistant" && Object.values(DANGER_SCRIPT).some((s) => m.content.includes(s.slice(0, 60))));
+  if (danger && !alreadyWarned) {
+    ev.text(DANGER_SCRIPT[danger]);
+    const spokenMs = since();
+    ev.done?.();
+    try {
+      await store.openCall(callId, { source: input.source, callerId: input.callerId, version: VERSION });
+      log("heard", { text: said });
+      await markDanger(callId, danger, said, input);
+      log("rule", { rule: `Safety: ${danger}`, because: said });
+      log("said", { text: DANGER_SCRIPT[danger], scripted: true }, spokenMs);
+    } catch (e) { console.error("danger record failed", e); }
+    await Promise.all(logs);
+    return;
+  }
+
+  const call = await store.openCall(callId, { source: input.source, callerId: input.callerId, version: VERSION });
+  const callerPhone = phoneDigits(input.callerId ?? call.caller_id);
+  const callerIdMatch = await fsm.findByPhone(callerPhone).catch(() => []);
+  const dbMs = since();
+  if (said) log("heard", { text: said });
+
+  // ── 3. Notes run beside the reply. ──
+  const notes = said ? takeNotes(input, call, turn, now, log).catch((e) => log("error", { where: "notes", message: String(e?.message ?? e).slice(0, 200) })) : null;
+
+  // ── 2. Reply. ──
+  const instructions = buildInstructions({
+    now, callerPhone, callerIdMatch, facts: call.facts, urgency: call.urgency, urgencyReason: call.urgency_reason,
+    visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
+  });
+  let full = "", firstMs = 0, escalated = false;
+  const say = (t: string) => { if (!t || escalated) return; if (!firstMs) firstMs = since(); full += t; ev.text(t); };
+
+  try {
+    const tools: Record<string, any> = makeTools({ input, call, turn, said, callerPhone, callerIdMatch, now, log, onDanger: (d) => {
+      if (!alreadyWarned) { const line = (full && !/\s$/.test(full) ? " " : "") + DANGER_SCRIPT[d]; say(line); }
+      escalated = true;
+    } });
+    if (call.state.danger) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member", "report_danger"]) delete tools[k];
+    for (const p of input.passThrough) tools[p.name] = tool({ description: p.description ?? p.name, inputSchema: jsonSchema(p.parameters ?? { type: "object", properties: {} }) });
+
+    const result = streamText({
+      model: gateway(REPLY_MODEL), instructions, tools, temperature: 0.4, maxOutputTokens: 260, maxRetries: 1,
+      messages: messages.length ? messages : [{ role: "user", content: "(The call just connected.)" }],
+      stopWhen: isStepCount(5), abortSignal: signal,
+    });
+    let pendingEnd: { name: string; args: unknown } | null = null;
+    for await (const part of result.stream) {
+      if (part.type === "text-delta") say(part.text);
+      else if (part.type === "finish-step" && full && !/\s$/.test(full)) { full += " "; ev.text(" "); }
+      else if (part.type === "tool-call" && input.passThrough.some((p) => p.name === part.toolName)) pendingEnd = { name: part.toolName, args: part.input };
+      else if (part.type === "error") throw part.error;
+    }
+    if (pendingEnd && !escalated) { ev.toolCall(pendingEnd.name, pendingEnd.args); log("phone", { action: pendingEnd.name }); }
+    if (!full.trim() && !pendingEnd) { say("Sorry, I missed that. Could you say it one more time?"); log("error", { where: "reply", message: "Model returned nothing" }); }
+  } catch (e: any) {
+    if (signal?.aborted) log("interrupted", { heardSoFar: full });
+    else {
+      log("error", { where: "reply", message: String(e?.message ?? e).slice(0, 300) });
+      if (!full.trim()) say("Sorry, I'm having trouble on my end. Could you say that one more time?");
+    }
+  }
+  ev.done?.();
+  log("said", { text: full.trim() }, firstMs || undefined);
+  log("timing", { database: dbMs, firstWords: firstMs, total: since() });
+  await notes;
+  await Promise.all(logs);
+}
+
+async function markDanger(callId: string, danger: Danger, said: string, input: TurnInput) {
+  const { urgency, reason } = rateUrgency({ danger, now: new Date() });
+  await Promise.all([store.patchState(callId, { danger }), store.raiseUrgency(callId, urgency, `${reason}: "${said.slice(0, 160)}"`), store.setOutcome(callId, "safety")]);
+  const id = await store.openAlert(callId, "danger", `${danger.replace("_", " ")} reported. Caller was told to leave and call 911.`);
+  if (id) await fireAlert(id, input.source);
+}
+
+async function markPriority(callId: string, reason: string, summary: string, input: TurnInput, log: (k: string, d: unknown) => void) {
+  if (await store.raiseUrgency(callId, "priority", reason)) log("rule", { rule: "Priority", because: reason });
+  const id = await store.openAlert(callId, "priority", summary);
+  if (id) { log("alert", { id, summary }); await fireAlert(id, input.source); }
+}
+
+async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, now: Date, log: (k: string, d: unknown, ms?: number) => void) {
+  const t0 = performance.now();
+  const convo = input.messages.map((m) => `${m.role === "user" ? "Caller" : "Agent"}: ${m.content}`).join("\n");
+  const { output } = await generateText({
+    model: gateway(NOTES_MODEL), instructions: NOTES_PROMPT, prompt: convo,
+    output: Output.object({ schema: notesSchema }), maxOutputTokens: 500, maxRetries: 1,
+  });
+  const facts = Object.fromEntries(Object.entries(output).filter(([, v]) => v !== null && v !== ""));
+  const { sql } = await import("./db");
+  await sql`update dashboard.calls set facts = facts || ${JSON.stringify(facts)}::jsonb, facts_turn = ${turn} where id = ${input.callId} and facts_turn <= ${turn}`;
+  log("notes", facts, Math.round(performance.now() - t0));
+  if (call.state.danger || !output.issue_type || output.property_type === "commercial") return;
+  const { urgency, reason } = rateUrgency({ issue: output.issue_type, vulnerable: output.someone_at_risk, now });
+  if (urgency === "priority") {
+    const who = output.who_is_at_risk ? ` (${output.who_is_at_risk})` : "";
+    await markPriority(input.callId, reason + who, `${reason}${who}. ${output.street ?? "Address not given yet"}${output.zip ? `, ${output.zip}` : ""}.`, input, log);
+  } else await store.raiseUrgency(input.callId, urgency, reason);
+}
+
+function makeTools(c: {
+  input: TurnInput; call: store.CallRow; turn: number; said: string; callerPhone: string | null; callerIdMatch: fsm.CustomerMatch[]; now: Date;
+  log: (k: string, d: unknown, ms?: number) => void; onDanger: (d: Danger) => void;
+}) {
+  const { input, call, turn, said, log, now } = c;
+  const state = call.state;
+  const save = async (patch: store.CallState) => { Object.assign(state, patch); await store.patchState(input.callId, patch); };
+
+  /** Runs a tool, times it, records it, and turns a crash into an honest answer. */
+  const run = <A,>(name: string, fn: (a: A) => Promise<Record<string, unknown>>) => async (args: A) => {
+    const t = performance.now();
+    try {
+      const result = await fn(args);
+      log("tool", { name, args, result }, Math.round(performance.now() - t));
+      return result;
+    } catch (e: any) {
+      log("tool", { name, args, failed: String(e?.message ?? e).slice(0, 200) }, Math.round(performance.now() - t));
+      return { error: "The system didn't respond. Do not say it's booked. Say the office will call back and use create_callback." };
+    }
+  };
+
+  return {
+    report_danger: tool({
+      description: "Use immediately if the caller describes a gas smell, carbon monoxide, smoke or fire in any words. Use it before saying anything.",
+      inputSchema: z.object({ kind: z.enum(["gas", "carbon_monoxide", "fire"]) }),
+      execute: run("report_danger", async ({ kind }: { kind: Danger }) => { c.onDanger(kind); await markDanger(input.callId, kind, said, input); return { done: true, note: "The caller has been given the safety steps. Say nothing more this turn." }; }),
+    }),
+
+    lookup_member: tool({
+      description: "Looks up whether the caller is a Summit Air member. Use once you have their name. Add the ZIP if you have it.",
+      inputSchema: z.object({ first_name: z.string(), last_name: z.string().nullable(), zip: z.string().nullable() }),
+      execute: run("lookup_member", async (a: { first_name: string; last_name: string | null; zip: string | null }) => {
+        const same = (m: fsm.CustomerMatch) => m.firstName.toLowerCase() === a.first_name.trim().toLowerCase() && (!a.last_name || m.lastName.toLowerCase() === a.last_name.trim().toLowerCase());
+        let found = c.callerIdMatch.filter(same);
+        if (!found.length && a.last_name && a.zip) found = (await fsm.findByName(a.first_name.trim(), a.last_name.trim(), a.zip.trim())).filter(same);
+        if (found.length === 1) {
+          await save({ lookup: { customerId: found[0].customerId, member: found[0].member } });
+          return { found: true, membership: found[0].member, note: found[0].member === "expired" ? "Their membership has lapsed. Mention it gently. The office can renew it." : "Don't read their details back. Still ask for the address." };
+        }
+        await save({ lookup: { customerId: null, member: "unverified" } });
+        return { found: false, note: a.last_name && a.zip ? "No match. If they say they're a member, book anyway and say the office will confirm it." : "Not enough to match. Get the last name and ZIP, then look again." };
+      }),
+    }),
+
+    find_times: tool({
+      description: "Finds open visit times. Use once you know the problem, the ZIP, and (if there's no heat or AC) whether anyone is at risk.",
+      inputSchema: z.object({
+        zip: z.string(), issue_type: z.enum(ISSUE_TYPES),
+        someone_at_risk: z.boolean().nullable().describe("null if you haven't asked"),
+        not_before: z.string().nullable().describe("YYYY-MM-DD if they asked for a later day, otherwise null"),
+      }),
+      execute: run("find_times", async (a: { zip: string; issue_type: (typeof ISSUE_TYPES)[number]; someone_at_risk: boolean | null; not_before: string | null }) => {
+        if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) return { error: "First ask if anyone there is elderly, very young, or has a medical condition." };
+        const area = serviceArea(a.zip);
+        if (area.status === "bad_zip") return { error: "That isn't a five-digit ZIP. Ask again." };
+        if (area.status === "out") return { in_area: false, note: "Outside Summit Air's area. Apologize, don't book. If it's urgent, suggest calling another local company now." };
+        if (area.status === "check") return { in_area: "unsure", note: "This ZIP is on a county line. Don't book. Use create_callback with reason 'check_area' and say the office will confirm quickly." };
+        const { urgency, reason } = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now });
+        if (urgency === "priority") await markPriority(input.callId, reason, `${reason}. ZIP ${a.zip}.`, input, log);
+        else await store.raiseUrgency(input.callId, urgency, reason);
+        const after = a.not_before ? new Date(`${a.not_before}T05:00:00Z`) : undefined;
+        const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", after });
+        await save({ offered: slots.map(({ id, label }) => ({ id, label })) });
+        if (!slots.length) return { slots: [], note: "Nothing open. Use create_callback with reason 'no_times'." };
+        return { priority: urgency === "priority", slots: slots.map(({ id, label }) => ({ slot_id: id, time: label })), note: "Offer one or two." };
+      }),
+    }),
+
+    prepare_visit: tool({
+      description: "Checks that you have everything and returns the read-back to say. This does NOT book.",
+      inputSchema: z.object({
+        slot_id: z.string(), name: z.string(), callback_phone: z.string().describe("Ten digits"), street: z.string().describe("Number and street"),
+        unit: z.string().nullable(), zip: z.string(), property_type: z.enum(["residential", "commercial", "not_asked"]),
+        issue_type: z.enum(ISSUE_TYPES), issue: z.string().describe("What a technician should know, one line"),
+        system_type: z.string().describe("Such as gas furnace, boiler, central AC, window unit, heat pump, or 'not sure'"),
+        access_notes: z.string().describe("Buzzer, gate, pets, or 'none'"),
+        someone_at_risk: z.boolean().nullable(), who_is_at_risk: z.string().nullable(),
+        says_member: z.boolean().nullable().describe("null if you haven't asked"),
+      }),
+      execute: run("prepare_visit", async (a: any) => {
+        const missing: string[] = [];
+        if (a.property_type === "commercial") return { error: "Summit Air only serves homes. Don't book. Explain kindly." };
+        if (a.property_type === "not_asked") missing.push("whether it's a home or a business");
+        if (a.says_member === null && !state.lookup?.customerId) missing.push("whether they're a member");
+        if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) missing.push("whether anyone is at risk");
+        const phone = phoneDigits(a.callback_phone); if (!phone) missing.push("a ten-digit callback number");
+        if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
+        if (a.name.trim().length < 2) missing.push("their name");
+        if (!a.system_type.trim()) missing.push("the type of system"); if (!a.access_notes.trim()) missing.push("how to get in");
+        const area = serviceArea(a.zip); if (area.status !== "in") return { error: "That ZIP isn't confirmed in our area. Check it with find_times." };
+        if (missing.length) return { ready: false, still_need: missing };
+        const slot = state.offered?.find((s) => s.id === a.slot_id);
+        if (!slot) return { error: "Use a slot_id from find_times." };
+        const { urgency } = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now });
+        const onFile = state.lookup?.member;
+        const memberStatus = onFile && onFile !== "unverified" ? onFile : a.says_member ? "unverified" : "not_member";
+        const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
+        const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, and we'll reach you at the number ending in ${phone!.slice(-4).split("").join(" ")}. Is that all right?`;
+        await save({ prepared: { turn, readBack, visit } });
+        return { ready: true, say_this: readBack };
+      }),
+    }),
+
+    confirm_visit: tool({
+      description: "Books the prepared visit. Use only after the caller said yes to the read-back.",
+      inputSchema: z.object({}),
+      execute: run("confirm_visit", async () => {
+        if (state.visitId) return { booked: true, visit: state.visitId, note: "Already booked." };
+        const p = state.prepared;
+        if (!p) return { error: "Nothing prepared. Use prepare_visit first." };
+        // The read-back and the yes can't happen in the same turn.
+        if (turn <= p.turn) return { error: "Say the read-back and wait for the caller to answer." };
+        if (/^\s*(no|nope|wait|hold on|actually|that'?s wrong|not quite)\b/i.test(said) && !/\b(yes|that'?s right|correct)\b/i.test(said)) return { error: "That sounded like a no. Ask what to change, then prepare again." };
+        const r = await fsm.bookVisit({ callId: input.callId, ...(p.visit as any) });
+        if (!r.ok) { await save({ prepared: null }); return { booked: false, reason: "Someone just took that time.", note: "Apologize, use find_times again and offer another." }; }
+        await Promise.all([save({ visitId: r.id }), store.setOutcome(input.callId, p.visit.urgency === "priority" ? "booked_priority" : "booked")]);
+        return { booked: true, visit: r.id, when: p.visit.label, note: "Tell them it's booked and what happens next: the technician calls on the way." };
+      }),
+    }),
+
+    create_callback: tool({
+      description: "Asks the office to call the caller back. Use when they want a person, are upset, are on a county line, when there are no times, to change a booking, after a system failure, or for safety follow-up.",
+      inputSchema: z.object({ reason: z.enum(["wants_person", "upset", "check_area", "no_times", "change_booking", "system_failure", "commercial", "safety", "other"]), name: z.string().nullable(), phone: z.string().nullable(), summary: z.string() }),
+      execute: run("create_callback", async (a: any) => {
+        const id = await fsm.createCallback({ callId: input.callId, reason: a.reason, name: a.name, phone: phoneDigits(a.phone) ?? c.callerPhone, summary: a.summary });
+        if (!state.visitId && !state.danger) await store.setOutcome(input.callId, a.reason === "commercial" ? "declined_commercial" : "callback");
+        return { created: true, id, have_number: Boolean(phoneDigits(a.phone) ?? c.callerPhone), note: "Say the office will call back. Don't promise an exact time." };
+      }),
+    }),
+  };
+}
