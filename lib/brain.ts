@@ -279,6 +279,15 @@ function makeTools(c: {
         const memberStatus = onFile && onFile !== "unverified" ? onFile : a.says_member ? "unverified" : "not_member";
         const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
         const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, and we'll reach you at the number ending in ${phone!.slice(-4).split("").join(" ")}. Is that all right?`;
+        // If the agent already read back this exact address, time and number, and the caller said yes, don't make them hear it twice.
+        const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const heard = flat(c.lastAgent), hours = flat(slot.label.slice(slot.label.indexOf("between"))), day = flat(slot.label.split(",")[1] ?? slot.label);
+        const alreadyRead = [flat(a.street), hours, day, phone!.slice(-4), ...(a.unit ? [flat(a.unit)] : [])].every((x) => heard.includes(x));
+        const saidYes = /^\s*(uh[, ]*|um[, ]*)?(yes|yeah|yep|yup|correct|that'?s right|right|perfect|sounds good|sure|okay|ok)\b/i.test(said) && !/\b(but|actually|wait|except|no|not|change|wrong)\b/i.test(said);
+        if (alreadyRead && saidYes) {
+          await save({ prepared: { turn: turn - 1, readBack, visit } });
+          return { ready: true, note: "They already heard this read back and said yes. Use confirm_visit now. Don't read it back again." };
+        }
         await save({ prepared: { turn, readBack, visit } });
         return { ready: true, say_this: readBack };
       }),

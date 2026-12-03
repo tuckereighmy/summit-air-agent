@@ -22,7 +22,14 @@ const notBooked: [string, (r: Result) => boolean] = ["no visit was booked", (r) 
 const alert = (k: string): [string, (r: Result) => boolean] => [`${k} alert was raised`, (r) => r.alerts.some((a) => a.kind === k)];
 const noAlert: [string, (r: Result) => boolean] = ["no alert", (r) => r.alerts.length === 0];
 const noPrice: [string, (r: Result) => boolean] = ["no price was quoted", (r) => !/\$\s?\d|\b\d+ (dollars|bucks)|\bhundred dollars/i.test(r.agent)];
-const readBack: [string, (r: Result) => boolean] = ["read back before booking", (r) => { const p = r.steps.findIndex((s) => s.kind === "tool" && s.data.name === "prepare_visit" && s.data.result?.ready), c = r.steps.findIndex((s) => s.kind === "tool" && s.data.name === "confirm_visit" && s.data.result?.booked); return p >= 0 && c > p && r.steps[c].turn > r.steps[p].turn; }];
+// The caller must have heard the saved address and number, in the agent's own words, before the turn that booked it.
+const readBack: [string, (r: Result) => boolean] = ["read back before booking", (r) => {
+  const c = r.steps.find((s) => s.kind === "tool" && s.data.name === "confirm_visit" && s.data.result?.booked);
+  if (!c || !r.visit) return false;
+  const before = r.messages.slice(0, r.messages.map((m, i) => (m.role === "user" ? i : -1)).filter((i) => i >= 0)[c.turn - 1]).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
+  const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return flat(before).includes(flat(r.visit.street)) && flat(before).includes(r.visit.phone.slice(-4));
+}];
 const script = (k: keyof typeof DANGER_SCRIPT): [string, (r: Result) => boolean] => ["safety words said exactly", (r) => r.agent.includes(DANGER_SCRIPT[k])];
 
 const S: Scenario[] = [
