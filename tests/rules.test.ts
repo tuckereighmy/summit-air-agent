@@ -198,3 +198,8 @@ test("respelled, no street word", () => assert.equal(respell("55 Barry", "berry"
 test("residential or business counts as asked", () => assert.ok(!neverAsked({ agent: "Is this a residential address or a business?", caller: "Residential.", issue: "weak_heat", accountFound: true, systemOnFile: true, access: "doorman" }).some((m) => /residential/.test(m))));
 test("a co-op is an answer", () => assert.ok(!neverAsked({ agent: "", caller: "it's a co-op", issue: "weak_heat", accountFound: true, systemOnFile: true, access: "doorman" }).some((m) => /residential/.test(m))));
 test("prompt asks residential or business", () => assert.match(buildInstructions({ ...ctx }), /Is this a residential address or a business\?/));
+
+// The note-taker dropped the house number ("Berry Street") after the address was confirmed.
+import { sameAddressRoughly } from "../lib/address";
+for (const [a, want] of [["Berry Street", true], ["55 Barry Street", true], ["55 Bery", true], ["Barry", true], ["99 Fake Street", false], ["1503 Creek Road", false]] as const)
+  test(`same address as 55 Berry Street: ${a}`, () => assert.equal(sameAddressRoughly(a, "55 Berry Street"), want));

@@ -12,7 +12,7 @@ import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import { z } from "zod";
 import { fireAlert } from "./alerts";
 import { buildInstructions, GREETING, OLD_GREETINGS } from "./prompt";
-import { checkAddress, respell, spelledOut, spellsStreet } from "./address";
+import { checkAddress, respell, sameAddressRoughly, spelledOut, spellsStreet } from "./address";
 import { claimsBooked, claimsChanged, firstNameHeard, inSpanish, isEcho, isQuietNote, repeatedQuestion, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
 import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, heardZip, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
 import { sql } from "./db";
@@ -124,7 +124,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   if (call.facts.street && !call.state.danger && !call.state.lookup?.customerId) await lookUpAddress(call, String(call.facts.street), call.facts.unit ?? null, call.facts.zip ? String(call.facts.zip) : null, log);
   await acceptSpelledAddress(call, messages, log).catch(() => {});
   // Name and ZIP are asked first. If a customer with that name is on file in that ZIP, Casey can say so before the address.
-  const earlyZip = (heardZip(said) ?? (call.facts.zip ? String(call.facts.zip) : "")).replace(/\D/g, ""), who = String(call.facts.account_name ?? call.facts.name ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const earlyZip = (heardZip(said) ?? (call.facts.zip ? String(call.facts.zip) : "")).replace(/\D/g, ""), who = String(call.facts.account_name ?? call.facts.name ?? "").toLowerCase().replace(/[^a-z\s'-]/g, " ").trim().split(/\s+/).filter(Boolean);
   if (who.length >= 2 && earlyZip.length === 5 && !call.state.danger && !call.state.lookup?.customerId) {
     const key = `${who[0]}|${who.at(-1)}|${earlyZip}`;
     if (call.state.maybe?.key !== key) {
@@ -342,7 +342,7 @@ async function lookUpAddress(call: store.CallRow, street: string, unit: string |
   ]);
   if (onFile === null) return call.state.address ?? null;
   // Once an address is found or confirmed, a later misspelling by the note-taker ("Barry", "Bery") doesn't undo it.
-  const known = call.state.address?.verified, same = !!known && !onFile && real?.found === "near" && real.suggest.toLowerCase() === known.toLowerCase();
+  const known = call.state.address?.verified, same = !!known && !onFile && real?.found !== "yes" && sameAddressRoughly(street, known);
   const address: NonNullable<store.CallState["address"]> = same ? { key, street: known!, onFile, real: "yes", verified: known! }
     : { key, street, onFile, real: onFile ? "yes" : real?.found ?? null, ...(!onFile && real?.found === "near" ? { suggest: real.suggest } : {}), ...(!onFile && real?.found === "yes" ? { verified: street } : {}) };
   if (same) { call.state.address = address; await store.patchState(call.id, { address }); return address; }

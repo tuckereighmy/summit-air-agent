@@ -32,6 +32,12 @@ export function spelledOut(said: string): string | null {
 }
 /** Is this spelling the street in that address, give or take one letter? */
 export const spellsStreet = (letters: string, address: string) => distance(letters, nameOf(address.trim().split(/\s+/).slice(1).join(" "))) <= 1;
+/** Same house number, or the same street name give or take two letters: "Berry Street" and "55 Barry Street" are both 55 Berry Street. */
+export function sameAddressRoughly(a: string, b: string) {
+  const parts = (t: string) => { const w = t.trim().split(/\s+/), has = /\d/.test(w[0] ?? ""); return { n: has ? number(w[0]) : "", name: nameOf((has ? w.slice(1) : w).join(" ")) }; };
+  const x = parts(a), y = parts(b);
+  return (!!x.n && x.n === y.n) || (!!x.name && distance(x.name, y.name) <= 2);
+}
 /** The caller's address with the street name swapped for what they spelled. */
 export function respell(street: string, letters: string) {
   const w = street.trim().split(/\s+/), last = w.at(-1) ?? "";
