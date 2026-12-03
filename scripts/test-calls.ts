@@ -98,10 +98,11 @@ async function play(s: Scenario): Promise<Result> {
     agent: messages.filter((m) => m.role === "assistant").map((m) => m.content).join("\n") };
 }
 
-export async function cleanup() {
-  // Give test times back so practice calls never fill the real schedule.
-  await sql`with gone as (delete from servicetitan.visits where call_id like 'test-%' returning slot_id) update servicetitan.time_slots set status = 'open' where id in (select slot_id from gone)`;
-  await sql`delete from servicetitan.callbacks where call_id like 'test-%'`;
+/** Gives test times back so practice calls never fill the real schedule. */
+export async function cleanup(prefix = "test-") {
+  const like = `${prefix}%`;
+  await sql`with gone as (delete from servicetitan.visits where call_id like ${like} returning slot_id) update servicetitan.time_slots set status = 'open' where id in (select slot_id from gone)`;
+  await sql`delete from servicetitan.callbacks where call_id like ${like}`;
 }
 
 async function main() {

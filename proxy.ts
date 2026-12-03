@@ -12,4 +12,4 @@ export function proxy(request: NextRequest) {
   return new NextResponse("Password needed", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Summit Air"' } });
 }
 
-export const config = { matcher: ["/ops/:path*", "/schedule/:path*"] };
+export const config = { matcher: ["/ops/:path*", "/schedule/:path*", "/call/:path*", "/api/web-call/:path*"] };

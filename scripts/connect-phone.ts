@@ -53,7 +53,7 @@ async function main() {
     // Off on purpose: it would run our tools before the caller finished talking.
     speculative_generation: false,
     language: { primary: "en" },
-    audio: { input: { noise_suppression: "auto", keyterms: ["Summit Air", "boiler", "furnace", "heat pump", "thermostat", "mini split", "Steinway", "Flatbush", "Astoria", "Washington Heights"] }, output: { voice_id: VOICE, speed: 1.0 } },
+    audio: { input: { noise_suppression: "auto", keyterms: ["Summit Air", "boiler", "furnace", "heat pump", "thermostat", "mini split", "Steinway", "Flatbush", "Astoria", "Joralemon", "Schermerhorn", "Kosciuszko", "Remsen", "Pineapple", "Cranberry", "Macon", "Houston", "Amsterdam", "Nostrand", "Utopia", "Francis Lewis", "Rockaway"] }, output: { voice_id: VOICE, speed: 1.0 } },
     turn: { inactivity_end_call_secs: 75, inactivity_check_in_secs: 14 },
     system_tools: { end_call: {} },
   };

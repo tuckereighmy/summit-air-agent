@@ -302,6 +302,8 @@ function makeTools(c: {
       }),
       execute: run("prepare_visit", async (a: any) => {
         const missing: string[] = [];
+        // "145 Beach, unit 92nd Street" is really one street name that got split.
+        if (a.unit && /\b(street|st|avenue|ave|road|rd|boulevard|blvd|place|pl|drive|dr|lane|ln|court|ct|parkway|terrace)\b\.?$/i.test(a.unit.trim())) { a.street = `${a.street.replace(/[,\s]+$/, "")} ${a.unit.trim()}`; a.unit = null; }
         if (a.property_type === "commercial") return { error: "Summit Air only serves homes. Don't book. Explain kindly." };
         if (a.property_type === "not_asked") missing.push("whether it's a home or a business");
         if (a.says_member === null && !state.lookup?.customerId) missing.push("whether they're a member");
