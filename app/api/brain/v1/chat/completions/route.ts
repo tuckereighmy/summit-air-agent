@@ -24,6 +24,8 @@ export async function POST(request: Request) {
   if (!body || !Array.isArray(body.messages)) return Response.json({ error: "Bad request" }, { status: 400 });
 
   const vars = body.cartesia_extra_body?.dynamic_variables ?? {};
+  // Without an id, every turn looks like a new call: safety still works, but nothing can be remembered or booked.
+  if (!vars.system__conversation_id) console.error("no conversation id from Cartesia: this turn can't be tied to a call");
   const rawId = String(vars.system__conversation_id ?? `no-id-${Date.now()}`);
   // "channel" is set by our own server when it starts a voice test or a browser call.
   const voiceTest = vars.channel === "voice_test";

@@ -24,6 +24,8 @@ async function main() {
   ];
   for (const c of customers)
     await db.query(`insert into servicetitan.customers (id,first_name,last_name,phone,street,unit,borough,zip) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (id) do nothing`, c);
+  for (const [id, notes] of [["c1", "Buzzer 3B. No pets."], ["c2", "Side gate on the left. Friendly dog."], ["c3", "Doorman, ask for Ruth. No pets."], ["c4", "Front door. One cat."], ["c5", "Ring the top bell. No pets."], ["c8", "Side door by the driveway. Small friendly dog."]])
+    await db.query(`update servicetitan.customers set access_notes = $2 where id = $1 and access_notes is null`, [id, notes]);
   for (const m of [["m1", "c1", "Summit Care", "2027-08-31"], ["m2", "c3", "Summit Care", "2027-03-15"], ["m3", "c5", "Summit Care", "2027-05-01"], ["m4", "c8", "Summit Care", "2027-11-20"], ["m5", "c4", "Summit Care", "2026-06-30"] /* expired */])
     await db.query(`insert into servicetitan.memberships (id,customer_id,plan,expires_on) values ($1,$2,$3,$4) on conflict (id) do nothing`, m);
   for (const v of [["p1","c1","2026-10-14","yearly boiler tune-up","gas boiler","Luis R."],["p2","c1","2025-12-20","replaced a boiler pump","gas boiler","Luis R."],["p3","c3","2026-11-18","fixed a noisy furnace","gas furnace","Dana P."],["p4","c5","2026-04-30","AC tune-up","central AC and gas furnace","Luis R."],["p5","c8","2026-11-24","no-heat repair","gas furnace","Kevin M."]])

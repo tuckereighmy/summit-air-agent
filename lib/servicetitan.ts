@@ -9,12 +9,12 @@ import { phoneDigits } from "./rules";
 export type MemberStatus = "active" | "expired" | "not_member" | "unverified";
 export type CustomerMatch = {
   customerId: string; firstName: string; lastName: string; street: string; unit: string | null;
-  borough: string; zip: string; phone: string; member: MemberStatus; plan: string | null;
+  borough: string; zip: string; phone: string; member: MemberStatus; plan: string | null; accessNotes: string | null;
 };
 
 const toMatch = (r: Record<string, any>): CustomerMatch => ({
   customerId: r.id, firstName: r.first_name, lastName: r.last_name, street: r.street, unit: r.unit,
-  borough: r.borough, zip: r.zip, phone: r.phone, plan: r.plan,
+  borough: r.borough, zip: r.zip, phone: r.phone, plan: r.plan, accessNotes: r.access_notes ?? null,
   member: r.expires_on == null ? "not_member" : r.active ? "active" : "expired",
 });
 

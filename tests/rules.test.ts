@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detectDanger, rateUrgency, serviceArea, phoneDigits } from "../lib/rules";
+import { detectDanger, rateUrgency, serviceArea, phoneDigits, heardZip } from "../lib/rules";
 
 const danger: [string, string | null, string?][] = [
   ["I smell gas in my kitchen", "gas"],
@@ -76,7 +76,7 @@ for (const [t2, want] of [["Yes, that's right", true], ["Yep.", true], ["That's 
 test("weak heat + elderly in winter", () => assert.equal(rateUrgency({ issue: "weak_heat", vulnerable: true, now: jan }).urgency, "priority"));
 test("no heat + elderly in July", () => assert.equal(rateUrgency({ issue: "no_heat", vulnerable: true, now: jul }).urgency, "priority"));
 
-import { claimsBooked, isSpanish, neverAsked, promisesCallback } from "../lib/checks";
+import { claimsBooked, isSpanish, neverAsked, withAccessOnFile, promisesCallback } from "../lib/checks";
 for (const [said, want] of [["huele a gas", "gas"], ["no tengo calefacción y huele a gas", "gas"], ["hay una fuga de gas", "gas"], ["la alarma de monóxido está sonando", "carbon_monoxide"], ["sale humo del calentador", "fire"], ["hay humo en la cocina", "fire"], ["no huele a gas", null], ["mi estufa de gas no funciona", null], ["no hay humo", null], ["hola no tengo calefacción", null]] as const)
   test(`spanish danger: ${said}`, () => assert.equal(detectDanger(said), want));
 for (const [said, want] of [["Hola, no tengo calefacción", true], ["Do you speak Spanish?", true], ["I live on Casa Street", false], ["My name is Maria Alvarez", false], ["no heat since Tuesday", false]] as const)
@@ -88,3 +88,51 @@ test("technician isn't a promise", () => assert.equal(promisesCallback("The tech
 test("office is a promise", () => assert.equal(promisesCallback("The office will call you back."), true));
 test("skipped questions are caught", () => assert.equal(neverAsked({ agent: "Is this a home or a business?", caller: "Home.", issue: "weak_heat", accountFound: false, access: "none" }).length, 3));
 test("curly apostrophe claim", () => assert.equal(claimsBooked("You’re all set."), true));
+
+// Found in the architecture review.
+const review: [string, string | null, string?][] = [
+  ["No we smell gas in the basement", "gas"], ["no I smell gas", "gas"], ["nah there's a gas smell", "gas"], ["No it smells like rotten eggs", "gas"],
+  ["I had a gas leak last year and now the heat is out and I smell gas again", "gas"], ["the carbon monoxide detector is reading 80", "carbon_monoxide"], ["my carbon monoxide alarm got triggered", "carbon_monoxide"],
+  ["No I don't smell gas", null], ["no there is no gas smell", null], ["no I haven't smelled any gas", null], ["there was a gas leak but it got fixed months ago", null], ["No we have a gas furnace", null],
+];
+for (const [said, expected, asked] of review) test(`danger 4: "${said}" → ${expected}`, () => assert.equal(detectDanger(said, asked), expected));
+for (const t3 of ["alright", "uh huh", "mhm", "Mm hmm"]) test(`yes: "${t3}"`, () => assert.equal(clearYes(t3), true));
+test("alright but", () => assert.equal(clearYes("alright but can we do Friday"), false));
+for (const t4 of ["Great, I have you down for today between 10 and noon.", "I have you booked for Friday.", "I've got you scheduled for tomorrow."]) test(`claim: ${t4}`, () => assert.equal(claimsBooked(t4), true));
+test("no claim: once I have you booked", () => assert.equal(claimsBooked("Once I have you booked, the technician will call."), false));
+for (const t5 of ["The office will give you a call.", "A team member will reach out shortly.", "Somebody will call you back today."]) test(`promise: ${t5}`, () => assert.equal(promisesCallback(t5), true));
+import { GREETING } from "../lib/prompt";
+test("the greeting doesn't count as asking about the system", () => assert.ok(neverAsked({ agent: GREETING, caller: "my heat is out", issue: "weak_heat", accountFound: true, access: "none" }).includes("what kind of system it is")));
+for (const q of ["What kind of heating system do you have?", "Is it a furnace or a boiler?", "Which system is it?"]) test(`asks system: ${q}`, () => assert.ok(!neverAsked({ agent: q, caller: "my heat is out", issue: "weak_heat", accountFound: true, access: "none" }).includes("what kind of system it is")));
+test("spanglish isn't a switch", () => assert.equal(isSpanish("Hola, yes my heat is out, gracias"), false));
+test("spanish with gas still spanish", () => assert.equal(isSpanish("Hola, no tengo calefacción y huele a gas en la cocina"), true));
+
+const zips: [string, string | null][] = [
+  ["Um, 18015.", "18015"], ["1 8 0 1 5", "18015"], ["one eight zero one five", "18015"], ["My ZIP is 18015", "18015"],
+  ["18015 is my ZIP", "18015"], ["1503 Creek Road, 18015.", "18015"], ["No, it's 11215.", "11215"],
+  ["13520 Roosevelt Avenue", null], ["13520 Roosevelt Avenue, Queens 11354", "11354"], ["My house number is 13520.", null],
+  ["347-555-0186", null], ["3475550186", null], ["610 555 2351", null], ["1503 Creek Road", null], ["Yeah.", null],
+];
+for (const [said, want] of zips) test(`zip in: ${said}`, () => assert.equal(heardZip(said), want));
+test("Bethlehem, PA is outside", () => assert.equal(serviceArea(heardZip("Um, 18015.")!).status, "out"));
+
+const FILE = "Buzzer 3B. No pets.";
+test("no change keeps the notes on file", () => assert.equal(withAccessOnFile(FILE, "no change"), FILE));
+test("a new dog is added", () => assert.match(withAccessOnFile(FILE, "They got a dog"), /Buzzer 3B.*Update.*dog/));
+test("new customers keep their own answer", () => assert.equal(withAccessOnFile(null, "none"), "none"));
+test("asking what changed counts as asking", () => assert.equal(neverAsked({ agent: "Is this a home or a business? Has anything changed with getting in, or pets?", caller: "Home. No.", issue: "weak_heat", accountFound: true, systemOnFile: true, access: "no change" }).length, 0));
+const under = (agent: string) => neverAsked({ agent, caller: "I'm a member, but the account's under a different name. Maria Alvarez.", issue: "weak_heat", accountFound: true, systemOnFile: true, access: "none" }).some((m) => /own name/.test(m));
+test("account name isn't the caller's name", () => assert.equal(under("And may I have the name on the account?"), true));
+test("asked the caller's own name", () => assert.equal(under("What's the name on the account, and what's your name?"), false));
+
+// From the December 3 phone tests: speech-to-text dropped the "had", and split the sentence.
+for (const [said, want] of [["We to gas leak last year. Um, it was fixed and now my heat's up.", null], ["gas leak two years ago, heat is out today", null], ["Uh, no problem. Um, we're just smelling some gas in the basement.", "gas"], ["there's been a gas smell since last month", "gas"], ["the gas smell from last year is back again", "gas"], ["Um, my carbon monoxide detector is reading about 80.", "carbon_monoxide"], ["Uh, I need to change a battery in my carbon monoxide detector.", null]] as const)
+  test(`phone test: "${said}" → ${want}`, () => assert.equal(detectDanger(said), want));
+import { buildInstructions } from "../lib/prompt";
+import type { PromptContext } from "../lib/prompt";
+const ctx: PromptContext = { now: new Date("2026-12-03T15:00:00Z"), callerPhone: null, callerIdMatch: [], facts: {}, urgency: null, urgencyReason: null, visitId: null, danger: null, account: null, callback: null, offered: [], prepared: null };
+test("address on file is announced", () => assert.match(buildInstructions({ ...ctx, address: "on_file" }), /we've been out to your home before/));
+test("address not on file asks new or returning", () => assert.match(buildInstructions({ ...ctx, address: "not_on_file" }), /new customer/));
+test("already answered: don't ask again", () => assert.doesNotMatch(buildInstructions({ ...ctx, address: "not_on_file", facts: { says_member: false } }), /new customer/));
+test("no membership question in the script", () => assert.doesNotMatch(buildInstructions({ ...ctx }), /Are they a member/));
+test("safety mode stops asking for callbacks", () => assert.match(buildInstructions({ ...ctx, danger: "gas", callback: "safety" }), /already been asked/));

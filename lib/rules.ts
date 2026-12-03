@@ -10,7 +10,7 @@ export type Danger = "gas" | "carbon_monoxide" | "fire";
 const SMELL = "(?:smell(?:s|ed|ing|y)?|odou?r|whiff|reek(?:s|ing)?|stink(?:s|ing|y)?|stench|scent)";
 // "gas furnace" or "gas bill" is equipment, not a danger. Plain "gas" is.
 const GASWORD = "(?:gassy|propane|natural gas|rotten eggs?|sulfur|sulphur|gas(?!\\s+(?:furnace|boiler|bill|company|heat|heater|heating|stove|range|unit|system|fireplace|station|water|dryer|log|logs)\\b))";
-const ALARMING = "(?:going off|went off|goes off|beep\\w*|chirp\\w*|ringing|sounding|blaring|screaming|alarming|leak\\w*|poison\\w*|high|levels?)";
+const ALARMING = "(?:going off|went off|goes off|beep\\w*|chirp\\w*|ringing|sounding|blaring|screaming|alarming|leak\\w*|poison\\w*|high|levels?|reading|reads|showing|shows|tripped|triggered|detected)";
 const re = (t: string) => new RegExp(t, "gi");
 
 const PATTERNS: [Danger, RegExp][] = [
@@ -46,6 +46,12 @@ const DENIED_BEFORE = new RegExp(`\\b${NEG}${SOFT}\\s*$`, "i");
 const DENIED_INSIDE = new RegExp(`\\b${NEG}(?:\\s+(?:any|a|the|really|like|of|even|been|currently|even))*\\s+(?:${GASWORD}|${SMELL}|${ALARMING}|smoking|sparking|fire|smoke|flames)\\s*$`, "i");
 const BOUNDARY = /[.?!;,]|\b(?:and|but|so|because|though|although|however|then|plus|also)\b/gi;
 const OLD_NEWS = /\b(?:had|was|used to)\b[^.?!]*\b(?:last (?:year|month|winter|summer|spring|fall)|(?:years?|months?) ago|(?:was|got|been|already) (?:fixed|repaired|taken care of))\b/i;
+// "No I smell gas": the "no" answers a question. It doesn't cancel what comes after it.
+const ANSWER_NO = /^\s*(?:oh |uh |um |well )*(?:no|nope|nah)\s+(?=(?:i|i'm|we|we're|it|it's|there|there's)\b)/i;
+const PAST = /\b(?:had|was|were|used to)\b/i;
+// "A gas leak last year" is old even when speech-to-text drops the "had". "Since last year" or "again" means it's happening now.
+const LONG_AGO = /\b(?:last (?:year|month|winter|summer|spring|fall)|(?:years?|months?) ago)\b/i;
+const ONGOING = /\b(?:since|still|again|started|starting|began|keeps?|has been|have been|now)\b/i;
 const ANY_NO = /\b(?:no|nope|nah|not|nothing|don'?t|doesn'?t|isn'?t|never)\b/i;
 const YES = /^\s*(?:uh[, ]*|um[, ]*|well[, ]*|oh[, ]*)*(?:yes|yeah|yep|yup|ya|i do|i think so|a little|a bit|kind of|kinda|maybe|sort of|it does|there is|i can|slightly|faintly)\b/i;
 const ASKED_GAS = new RegExp(`\\b${SMELL}\\b[^.?!]{0,40}\\b(?:gas|rotten eggs?)\\b[^.]*\\?|\\bgas\\b[^.?!]{0,20}\\bsmell\\b[^.]*\\?`, "i");
@@ -61,13 +67,17 @@ export function detectDanger(said: string, lastAgentLine = ""): Danger | null {
   // Speech-to-text writes carbon monoxide many ways. Leave "co-op" alone.
   const text = said.replace(/[’]/g, "'").replace(/\bc\.\s?o\.?(?=[\s,]|$)/gi, "carbon monoxide").replace(/\bc o\b(?=\s+(?:alarm|detector|monitor|sensor))/gi, "carbon monoxide").replace(/\bco2?\b(?![- ]?(?:op|ops|worker|workers|owner|tenant|pay|signer)\b)/gi, "carbon monoxide");
   for (const sentence of text.split(/[.?!]+/)) {
-    if (OLD_NEWS.test(sentence)) continue;
+    const old = OLD_NEWS.test(sentence);
     for (const [kind, pattern] of PATTERNS) {
       for (const m of sentence.matchAll(pattern)) {
         const before = sentence.slice(0, m.index);
         const cut = [...before.matchAll(BOUNDARY)].at(-1);
-        const nearby = cut ? before.slice(cut.index + cut[0].length) : before;
+        const nearby = (cut ? before.slice(cut.index + cut[0].length) : before).replace(ANSWER_NO, "");
         if (DENIED_BEFORE.test(nearby) || DENIED_INSIDE.test(m[0])) continue;
+        // Old news only covers its own part of the sentence: "we had a leak last year, and now I smell gas" is still danger.
+        const rest = sentence.slice(m.index + m[0].length), end = rest.search(new RegExp(BOUNDARY.source, "i"));
+        const clause = nearby + m[0] + (end < 0 ? rest : rest.slice(0, end));
+        if (!ONGOING.test(clause) && (LONG_AGO.test(clause) || (old && PAST.test(clause)))) continue;
         // A furnace's own flame or spark is how it lights.
         if (kind === "fire" && /\b(?:pilot|burner|igniter|ignitor|flame sensor)\b/i.test(sentence) && !/\b(?:smoke|on fire|shooting|outside|spreading)\b/i.test(sentence)) continue;
         return kind;
@@ -149,7 +159,7 @@ export function rateUrgency(input: {
 /** Did the caller clearly agree? "Yes, but change the time" is not a yes. */
 export function clearYes(said: string) {
   const t = said.toLowerCase().replace(/[’]/g, "'");
-  const yes = /\b(yes|yeah|yep|yup|yea|correct|right|perfect|sure|okay|ok|absolutely|great|good|fine|works|exactly|mm-?hmm|uh-?huh|you got it|that's it|please do|sounds)\b/.test(t);
+  const yes = /\b(yes|yeah|yep|yup|yea|correct|right|perfect|sure|okay|ok|absolutely|great|good|fine|works|exactly|alright|mm+[- ]?hm+|mhm|uh[- ]?huh|you got it|that's it|please do|sounds)\b/.test(t);
   const no = /\b(no|nope|nah|not|wrong|wait|hold on|hang on|actually|but|change|instead|different|except|can we|could we|can you|could you|rather|isn't|don't|what|which|how)\b/.test(t.replace(/\bno (problem|worries)\b/g, "").replace(/\bwhy not\b/g, ""));
   return yes && !no;
 }
@@ -171,6 +181,18 @@ export function serviceArea(zip: string): Area {
   if (p === "111" || p === "113" || p === "114" || p === "116" || z === "11004" || z === "11005")
     return { status: "in", borough: "Queens" };
   return { status: "out" };
+}
+
+/**
+ * The ZIP in what the caller just said, if there is one. A five-digit number
+ * before a street name is a house number, so it only counts at the end of a
+ * phrase or next to the word "zip".
+ */
+export function heardZip(said: string): string | null {
+  const t = unsayDigits(said).replace(/\b\d(?:[ ,-]+\d){4}\b/g, (run) => run.replace(/\D/g, ""));
+  if (/\b(house|building|street) number\b/i.test(t) && !/\bzip\b/i.test(t)) return null;
+  const found = [...t.matchAll(/(?<![\d-])(\d{5})(?![\d-])(?=\s*(?:[.,!?;]|$|is (?:my|the|our) zip|zip\b))/gi)];
+  return found.at(-1)?.[1] ?? t.match(/\bzip(?: code)?(?: is|'s|:)?\s+(\d{5})(?!\d)/i)?.[1] ?? null;
 }
 
 export function phoneDigits(value?: string | null) {

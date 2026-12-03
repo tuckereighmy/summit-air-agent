@@ -8,17 +8,20 @@
  */
 import { createHash } from "node:crypto";
 import { gateway, generateText, isStepCount, jsonSchema, Output, streamText, tool } from "ai";
+import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import { z } from "zod";
 import { fireAlert } from "./alerts";
 import { buildInstructions } from "./prompt";
-import { claimsBooked, claimsChanged, inSpanish, isQuietNote, neverAsked, promisesCallback, promisesNote, wantsChange } from "./checks";
-import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
+import { claimsBooked, claimsChanged, inSpanish, isQuietNote, neverAsked, withAccessOnFile, promisesCallback, promisesNote, wantsChange } from "./checks";
+import { ALL_SAFETY_SCRIPTS, clearYes, DANGER_SCRIPT, DANGER_SCRIPT_ES, detectDanger, digitSpeaker, ISSUE_TYPES, phoneDigits, rateUrgency, sayDigits, seasonMismatch, heardZip, scriptKind, serviceArea, type Danger, unsayDigits } from "./rules";
 import { sql } from "./db";
 import * as fsm from "./servicetitan";
 import * as store from "./store";
 
 export const REPLY_MODEL = process.env.REPLY_MODEL || "openai/gpt-4.1";
 const NOTES_MODEL = process.env.NOTES_MODEL || "openai/gpt-5.4-mini";
+/** A different provider, tried by the gateway if the reply model is down. */
+const FALLBACK_MODEL = process.env.FALLBACK_MODEL || "anthropic/claude-haiku-5.5";
 
 export type Msg = { role: "user" | "assistant"; content: string };
 export type PassThroughTool = { name: string; description?: string; parameters?: any };
@@ -46,7 +49,7 @@ const notesSchema = z.object({
   says_member: z.boolean().nullable(), renter: z.boolean().nullable(),
   system: z.string().nullable(), access: z.string().nullable(),
 });
-const NOTES_PROMPT = `You take notes for an HVAC dispatcher from a live phone call. Fill in only what the caller said or clearly confirmed. Use null for anything not said. Never guess. issue_type: no_heat and no_ac mean it isn't working at all; weak_heat and weak_ac mean it runs but poorly. Judge by the effect: a dead thermostat or a leak that leaves them without heat is no_heat; maintenance is a routine tune-up with nothing broken. If the caller corrects themselves (said AC, meant heat), use the correction. An apartment or house is residential. A store, office, restaurant, or a landlord's whole building is commercial. Judge risk by meaning, not just exact words: "my mom's eighty two", "my wife has COPD", "we have a newborn" are all true.`;
+const NOTES_PROMPT = `You take notes for an HVAC dispatcher from a live phone call. Fill in only what the caller said or clearly confirmed. Use null for anything not said. Never guess. Casey is the agent's name, never the caller's. issue_type: no_heat and no_ac mean it isn't working at all; weak_heat and weak_ac mean it runs but poorly. Judge by the effect: a dead thermostat or a leak that leaves them without heat is no_heat; maintenance is a routine tune-up with nothing broken. If the caller corrects themselves (said AC, meant heat), use the correction. An apartment or house is residential. A store, office, restaurant, or a landlord's whole building is commercial. Judge risk by meaning, not just exact words: "my mom's eighty two", "my wife has COPD", "we have a newborn" are all true.`;
 
 const MAX_CALLER_TURNS = 60;
 
@@ -65,7 +68,9 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   const log = (kind: string, data: unknown, ms?: number) => void logs.push(store.step(callId, turn, kind, data, ms));
 
   // ── 1. Safety first. No database and no AI needed to say this. ──
-  const danger = detectDanger(said, lastAgent);
+  // Check everything said since the agent last spoke, in case the caller's words arrived in two pieces.
+  const dangerLine = messages.slice(messages.map((m) => m.role).lastIndexOf("assistant") + 1).filter((m) => m.role === "user" && !isQuietNote(m.content)).map((m) => m.content).find((t) => detectDanger(t, lastAgent));
+  const danger = dangerLine ? detectDanger(dangerLine, lastAgent) : null;
   const spanish = inSpanish(spoken.map((m) => m.content));
   const SAFETY_WORDS = spanish ? DANGER_SCRIPT_ES : DANGER_SCRIPT;
   const alreadyWarned = messages.some((m) => m.role === "assistant" && ALL_SAFETY_SCRIPTS.some((s) => m.content.includes(s.slice(0, 60))));
@@ -75,9 +80,9 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     ev.done?.();
     try {
       await store.openCall(callId, { source: input.source, callerId: input.callerId, version: VERSION });
-      log("heard", { text: said });
-      await markDanger(callId, danger, said, input);
-      log("rule", { rule: `Safety: ${danger}`, because: said });
+      log("heard", { text: said || dangerLine });
+      await markDanger(callId, danger, dangerLine ?? said, input);
+      log("rule", { rule: `Safety: ${danger}`, because: dangerLine ?? said });
       log("said", { text: SAFETY_WORDS[danger], scripted: true }, spokenMs);
     } catch (e) { console.error("danger record failed", e); }
     await Promise.all([...logs, ...(input.pending ?? [])]);
@@ -86,7 +91,16 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
 
   // A runaway call (a TV, a robocaller) gets a polite goodbye. Danger was already checked above.
   if (turn > MAX_CALLER_TURNS) {
-    ev.text("I've reached the limit of what I can do on this call. Someone from our office will follow up. Goodbye.");
+    // "Someone will follow up" has to be true, so ask the office first and only say it if that saved.
+    const asked = await (async () => {
+      const [row] = await sql`select facts, state from dashboard.calls where id = ${callId}`;
+      const number = phoneDigits(row?.facts?.callback_phone) ?? phoneDigits(row?.state?.lookup?.phone) ?? phoneDigits(input.callerId);
+      if (!number) return false;
+      await fsm.createCallback({ callId, reason: "call_limit", name: row?.facts?.name ?? null, phone: number, summary: `The call ran past ${MAX_CALLER_TURNS} turns and was ended. ${row?.facts?.issue ?? ""}`.trim() });
+      await sql`update dashboard.calls set outcome = coalesce(outcome, 'callback') where id = ${callId}`;
+      return true;
+    })().catch((e) => { console.error("turn limit callback failed", e?.message); return false; });
+    ev.text(asked ? "I've reached the limit of what I can do on this call. Someone from our office will follow up. Goodbye." : "I've reached the limit of what I can do on this call. Please call us back if you still need help. Goodbye.");
     if (input.passThrough.some((p) => p.name === "end_call")) ev.toolCall("end_call", {});
     ev.done?.(); return;
   }
@@ -105,12 +119,24 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       log("rule", { rule: "Account found", because: "First name, last name, street, and ZIP or unit all match a customer on file" });
     }
   }
+  // Is this an address we've been to? Checked once per address, as soon as the notes have it.
+  if (call.facts.street && !call.state.danger && !call.state.lookup?.customerId) {
+    const street = String(call.facts.street), key = `${fsm.streetKey(street)}|${fsm.unitKey(call.facts.unit)}|${call.facts.zip ?? ""}`;
+    if (call.state.address?.key !== key) {
+      const onFile = await fsm.findByAddress(street, call.facts.unit ?? null, call.facts.zip ?? null).then((m) => m.length > 0).catch(() => null);
+      if (onFile !== null) {
+        call.state.address = { key, onFile };
+        await store.patchState(callId, { address: call.state.address });
+        log("rule", { rule: onFile ? "Address is on file" : "Address isn't on file", because: street });
+      }
+    }
+  }
   const dbMs = since();
   if (said) log("heard", { text: said });
   // The safety words were said, but the record didn't save (or the AI said them). Save it now.
   if ((danger || alreadyWarned) && !call.state.danger) {
     const kind = danger ?? messages.map((m) => (m.role === "assistant" ? scriptKind(m.content) : null)).find(Boolean) ?? "gas";
-    await markDanger(callId, kind, said || "said earlier in the call", input).catch((e) => log("error", { where: "danger", message: String(e?.message ?? e).slice(0, 200) }));
+    await markDanger(callId, kind, dangerLine || said || "said earlier in the call", input).catch((e) => log("error", { where: "danger", message: String(e?.message ?? e).slice(0, 200) }));
     call.state.danger = kind;
   }
   // They talked over the safety words, so they may not have heard them. Say them again, up to three times.
@@ -127,18 +153,22 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
   const notes = said ? takeNotes(input, call, turn, now, log).catch((e) => log("error", { where: "notes", message: String(e?.message ?? e).slice(0, 200) })) : null;
 
   // ── 2. Reply. ──
+  // Checked in code the moment they say it, so nobody answers ten more questions before hearing we can't come.
+  const zip = heardZip(said) ?? (call.facts.zip ? String(call.facts.zip) : null);
+  const outsideZip = zip && serviceArea(zip).status === "out" ? zip : null;
+  if (outsideZip && heardZip(said)) log("rule", { rule: "Outside the area", because: `ZIP ${outsideZip}` });
   const instructions = buildInstructions({
     now, callerPhone, callerIdMatch, facts: call.facts, urgency: call.urgency, urgencyReason: call.urgency_reason,
     visitId: call.state.visitId ?? null, danger: call.state.danger ?? null,
-    account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)), history: call.state.lookup.history } : null,
+    account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)), accessOnFile: !!call.state.lookup.access, history: call.state.lookup.history } : null,
     offered: call.state.offered ?? [],
-    callback: call.state.callback ?? null, spanish, askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
+    callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : "not_on_file") : null, askHome: !spanish && turn >= 2 && !call.facts.property_type && !call.state.prepared,
     prepared: call.state.prepared ? { readBack: call.state.prepared.readBack, label: call.state.prepared.visit.label, street: call.state.prepared.visit.street } : null,
   });
   // If they talked over "you're booked", Cartesia drops that reply and they never hear it. Say it before anything else.
   const bookedLabel = call.state.visitId ? (call.state.prepared?.visit.label as string | undefined) : undefined;
   const missedConfirmation = !!bookedLabel && !quiet && !call.state.danger && !messages.some((m) => m.role === "assistant" && claimsBooked(m.content));
-  let full = "", firstMs = 0, escalated = false, finished = false;
+  let full = "", firstMs = 0, escalated = false, finished = false, failed = false, onlyFiller = false;
   const out = digitSpeaker((t) => { if (!firstMs) firstMs = since(); full += t; ev.text(t); });
   const say = (t: string) => { if (t && !escalated && !finished) out.push(t); };
 
@@ -156,20 +186,25 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     // One visit per call. Anything after that goes to a person, so nothing can sound changed when it isn't.
     if (call.state.visitId) for (const k of ["find_times", "prepare_visit", "confirm_visit"]) delete tools[k];
     if (call.state.danger) for (const k of ["find_times", "prepare_visit", "confirm_visit", "lookup_member", "report_danger"]) delete tools[k];
+    // One safety callback is enough. Without this, every "just book me" asks the office again.
+    if (call.state.danger && call.state.callback) delete tools.create_callback;
     for (const p of input.passThrough) tools[p.name] = tool({ description: p.description ?? p.name, inputSchema: jsonSchema(p.parameters ?? { type: "object", properties: {} }) });
 
     const result = streamText({
       model: gateway(REPLY_MODEL), instructions, tools, temperature: 0.4, maxOutputTokens: 260, maxRetries: 1,
       messages: messages.length ? messages.map((m) => (m.role === "user" && isQuietNote(m.content) ? { ...m, content: "(Silence on the line. In a few words, check they're still there. If they were answering a question, gently repeat it.)" } : m)) : [{ role: "user", content: "(The call just connected.)" }],
       stopWhen: [isStepCount(5), () => finished || escalated], abortSignal: signal,
+      // A hung model is cut off instead of leaving the caller in silence, and the gateway tries another provider if this one is down.
+      timeout: { firstChunkMs: 8000, chunkMs: 6000 },
+      providerOptions: { gateway: { models: [FALLBACK_MODEL] } satisfies GatewayProviderOptions },
     });
     // If the model stalls, fill the silence instead of leaving the caller wondering.
-    slow = setTimeout(() => { if (!full.trim() && !quiet && said) { say(spanish ? "Un momento. " : "Just a second. "); log("slow", { note: "The model was slow, so code said 'Just a second.'" }); } }, 1900);
+    slow = setTimeout(() => { if (!full.trim() && !quiet && said) { say(spanish ? "Un momento. " : "Just a second. "); onlyFiller = true; log("slow", { note: "The model was slow, so code said 'Just a second.'" }); } }, 1900);
     input.pending ??= [];
     const clearSlow = () => clearTimeout(slow);
     let pendingEnd = null as { name: string; args: unknown } | null;
     for await (const part of result.stream) {
-      if (part.type === "text-delta") { clearSlow(); say(part.text); }
+      if (part.type === "text-delta") { clearSlow(); onlyFiller = false; say(part.text); }
       // Never leave the caller in silence while a tool runs.
       else if (part.type === "tool-input-start" && (!full.trim() || missedConfirmation) && FILLER[part.toolName] && !spanish) { say(`${pick(FILLER[part.toolName], turn)} `); }
       else if (part.type === "finish-step") say(" ");
@@ -223,14 +258,30 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       // Never hang up without a goodbye.
       if (st.danger) { if (!full.trim()) { say(spanish ? "Por favor, cuelgue y llame al nueve once ahora mismo." : "Please hang up and call nine one one right now."); out.flush(); } }
       else if (!/\bthank(?:s| you) for calling\b|gracias por llamar/i.test(full)) { say(`${full.trim() && !/\s$/.test(full) ? " " : ""}${spanish ? "Gracias por llamar a Summit Air. Que le vaya bien." : goodbye(now)}`); out.flush(); } ev.toolCall(pendingEnd.name, pendingEnd.args); log("phone", { action: pendingEnd.name }); }
-    if (!full.trim() && !pendingEnd) { say("Sorry, I missed that. Could you say it one more time? "); out.flush(); log("error", { where: "reply", message: "Model returned nothing" }); }
+    if ((!full.trim() || onlyFiller) && !pendingEnd && !signal?.aborted) { failed = true; log("error", { where: "reply", message: "Model returned nothing" }); }
   } catch (e: any) {
     if (signal?.aborted) log("interrupted", { heardSoFar: full });
-    else {
-      log("error", { where: "reply", message: String(e?.message ?? e).slice(0, 300) });
-      if (!full.trim()) { say(spanish ? "Perdón, tengo un problema. ¿Puede repetirlo? " : "Sorry, I'm having trouble on my end. Could you say that one more time? "); out.flush(); }
-    }
+    else { failed = true; log("error", { where: "reply", message: String(e?.message ?? e).slice(0, 300) }); }
   } finally { clearTimeout(slow); }
+  const st = call.state;
+  if (failed && !escalated && !finished) {
+    const n = (st.failures ?? 0) + 1, gap = full.trim() && !/\s$/.test(full) ? " " : "";
+    await store.patchState(callId, { failures: n }).catch(() => {});
+    if (n < 2) { if (!full.trim() || onlyFiller) say(gap + (spanish ? "Perdón, tengo un problema. ¿Puede repetirlo? " : "Sorry, I'm having trouble on my end. Could you say that one more time? ")); }
+    else if (st.danger) say(gap + (spanish ? "Por favor, cuelgue y llame al nueve once ahora mismo." : "Please hang up and call nine one one right now."));
+    else {
+      // Twice in a row: stop asking them to repeat. Get a person to call, and only say so if that saved.
+      const number = phoneDigits(call.facts.callback_phone) ?? phoneDigits(st.lookup?.phone) ?? callerPhone;
+      let asked = !!st.callback;
+      if (!asked && number) asked = await fsm.createCallback({ callId, reason: "system_failure", name: call.facts.name ?? null, phone: number, summary: `The AI stopped answering during the call. ${call.facts.issue ?? ""}`.trim() })
+        .then(async () => { st.callback = "system_failure"; await store.patchState(callId, { callback: "system_failure" }); if (!st.visitId) await store.setOutcome(callId, "callback"); return true; }).catch(() => false);
+      say(gap + (spanish
+        ? (asked ? "Lo siento, nuestro sistema tiene problemas. Nuestra oficina le va a llamar. Si alguien está en peligro, llame al nueve once." : "Lo siento, nuestro sistema tiene problemas. Por favor, llame de nuevo en unos minutos. Si alguien está en peligro, llame al nueve once.")
+        : (asked ? "I'm sorry, our system is having trouble right now. I've asked our office to call you back. If anyone is in danger, please call nine one one." : "I'm sorry, our system is having trouble right now. Please call us back in a few minutes. If anyone is in danger, please call nine one one.")));
+      log("rule", { rule: "Stopped asking the caller to repeat", because: `${n} replies in a row failed` });
+    }
+    out.flush();
+  } else if (!failed && st.failures && full.trim()) background(input, store.patchState(callId, { failures: 0 }));
   ev.done?.();
   log("said", { text: full.trim() }, firstMs || undefined);
   log("timing", { database: dbMs, firstWords: firstMs, total: since() });
@@ -239,7 +290,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
 }
 
 type Account = fsm.CustomerMatch;
-const asLookup = async (m: Account, callId: string) => ({ history: await fsm.history(m.customerId, callId).catch(() => undefined), customerId: m.customerId, member: m.member, phone: m.phone, first: m.firstName, last: m.lastName, street: m.street });
+const asLookup = async (m: Account, callId: string) => ({ history: await fsm.history(m.customerId, callId).catch(() => undefined), customerId: m.customerId, member: m.member, phone: m.phone, access: m.accessNotes, first: m.firstName, last: m.lastName, street: m.street });
 
 const describeHistory = (h?: fsm.History) => ({
   last_visit: h?.last ? `${h.last.when}: ${h.last.work}, ${h.last.system}` : undefined,
@@ -327,7 +378,7 @@ async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, no
   } else await store.raiseUrgency(input.callId, urgency, reason);
 }
 
-function makeTools(c: {
+export function makeTools(c: {
   input: TurnInput; call: store.CallRow; turn: number; said: string; lastAgent: string; callerPhone: string | null; callerIdMatch: fsm.CustomerMatch[]; now: Date;
   log: (k: string, d: unknown, ms?: number) => void; onDanger: (d: Danger) => void; onReadBack: (line: string) => void; onBooked: (line: string) => void;
 }) {
@@ -367,7 +418,7 @@ function makeTools(c: {
         const m = byPhone.length === 1 ? byPhone[0] : a.street ? await matchAccount(`${first} ${last}`, a.street, a.unit, a.zip) : null;
         if (m) {
           await save({ lookup: await asLookup(m, input.callId) });
-          return { found: true, number_on_file_ending: sayDigits(m.phone.slice(-4)), history: undefined, ...describeHistory(state.lookup?.history), note: "Offer to use the number on file. Mention the last visit or upcoming visit once. Share nothing else." };
+          return { found: true, number_on_file_ending: sayDigits(m.phone.slice(-4)), history: undefined, ...describeHistory(state.lookup?.history), entry_and_pets_on_file: !!m.accessNotes, note: "Offer to use the number on file. Mention the last visit or upcoming visit once. If entry and pets are on file, only ask whether anything changed. Share nothing else." };
         }
         const enough = !!a.street && (!!a.zip || !!a.unit);
         if (enough) await save({ lookup: { customerId: null, member: "unverified", phone: null }, lookupMisses: (state.lookupMisses ?? 0) + 1 });
@@ -417,7 +468,7 @@ function makeTools(c: {
         started: z.string().describe("When the problem started, or 'n/a' for maintenance, or 'not asked'"),
         issue_type: z.enum(ISSUE_TYPES), issue: z.string().describe("What a technician should know, one line"),
         system_type: z.string().describe("Such as gas furnace, boiler, central AC, window unit, heat pump, or 'not sure'"),
-        access_notes: z.string().describe("Buzzer, gate, pets, or 'none'"),
+        access_notes: z.string().describe("Buzzer, gate, pets, or 'none'. If we have it on file, only what changed, or 'no change'"),
         someone_at_risk: z.boolean().nullable(), who_is_at_risk: z.string().nullable(),
         says_member: z.boolean().nullable().describe("null if you haven't asked"),
       }),
@@ -427,7 +478,7 @@ function makeTools(c: {
         if (a.unit && /\b(street|st|avenue|ave|road|rd|boulevard|blvd|place|pl|drive|dr|lane|ln|court|ct|parkway|terrace)\b\.?$/i.test(a.unit.trim())) { a.street = `${a.street.replace(/[,\s]+$/, "")} ${a.unit.trim()}`; a.unit = null; }
         if (a.property_type === "commercial") return { error: "Summit Air only serves homes. Don't book. Explain kindly." };
         if (a.property_type === "not_asked") missing.push("whether it's a home or a business");
-        if (a.says_member === null && !state.lookup?.customerId) missing.push("whether they're a member");
+        if (a.says_member === null && !state.lookup && !state.address?.onFile) missing.push("whether they've used Summit Air before");
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) missing.push("whether anyone is at risk");
         // Whose account is this, really? Check again with the details being booked, so one person's account can't carry another's visit.
         const acct = state.lookup, acctName = (a.account_name ?? a.name) as string;
@@ -442,7 +493,7 @@ function makeTools(c: {
         if (!/\d/.test(a.street) || a.street.trim().length < 5) missing.push("a full street address");
         // The AI can fill in "not sure" without asking. Check the conversation itself.
         const all = (role: string) => input.messages.filter((m) => m.role === role && !isQuietNote(m.content)).map((m) => m.content).join("\n");
-        missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId, systemOnFile: !!state.lookup?.history?.last?.system, access: a.access_notes }));
+        missing.push(...neverAsked({ agent: all("assistant"), caller: all("user"), issue: a.issue_type, accountFound: !!state.lookup?.customerId || !!state.address?.onFile, systemOnFile: !!state.lookup?.history?.last?.system, access: a.access_notes }));
         // The technician needs the caller's name, not the account holder's.
         const own = String(call.facts.name ?? ""), ownFirst = own.trim().split(/\s+/)[0]?.toLowerCase(), givenFirst = a.name.trim().split(/\s+/)[0]?.toLowerCase();
         if (ownFirst && givenFirst && ownFirst !== givenFirst && state.lookup?.first?.toLowerCase() === givenFirst) return { error: `The caller's own name is ${own}. Put that in name, and the account holder in account_name.` };
@@ -457,9 +508,11 @@ function makeTools(c: {
         const urgency = call.urgency === "priority" ? "priority" : rated;
         if (slot.borough !== area.borough || (slot.priority && urgency !== "priority")) return { error: "The address or problem changed since those times were found. Use find_times again." };
         const onFile = state.lookup?.member;
-        const memberStatus = onFile && onFile !== "unverified" ? onFile : a.says_member ? "unverified" : "not_member";
+        const memberStatus = onFile && onFile !== "unverified" ? onFile : a.says_member || state.address?.onFile ? "unverified" : "not_member";
         a.unit = a.unit ? a.unit.replace(/^\s*(apartment|apt\.?|unit|suite|#)\s*/i, "").trim() || null : null;
         const visit = { slotId: slot.id, label: slot.label, customerId: state.lookup?.customerId ?? null, name: a.name.trim(), phone, street: a.street.trim(), unit: a.unit, borough: area.borough!, zip: a.zip.replace(/\D/g, ""), issueType: a.issue_type, issue: a.issue, systemType: a.system_type, accessNotes: a.access_notes, started: a.started, occupants: a.who_is_at_risk ?? (a.someone_at_risk ? "Someone at risk" : null), memberStatus, urgency };
+        // The technician gets what's on file plus anything new. Casey never sees or says the notes on file.
+        visit.accessNotes = withAccessOnFile(state.lookup?.access, a.access_notes);
         const readBack = `So that's ${slot.label}, at ${a.street.trim()}${a.unit ? `, unit ${a.unit}` : ""}, in ${area.borough}, and we'll reach you at the number ending in ${sayDigits(phone!.slice(-4))}. Is that all right?`;
         // If the agent already read back this exact visit and the caller said yes, don't make them hear it twice.
         const alreadyRead = heardReadBack(c.lastAgent, { label: slot.label, street: a.street, unit: a.unit, phone: phone! }), saidYes = clearYes(said);

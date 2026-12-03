@@ -8,6 +8,8 @@ create table if not exists servicetitan.customers (
   id text primary key, first_name text not null, last_name text not null,
   phone text not null, street text not null, unit text, borough text not null,
   zip text not null, property_type text not null default 'residential');
+-- How to get in, and any pets. For the technician only; the agent never reads it out.
+alter table servicetitan.customers add column if not exists access_notes text;
 create index if not exists customers_phone on servicetitan.customers (phone);
 
 create table if not exists servicetitan.memberships (
