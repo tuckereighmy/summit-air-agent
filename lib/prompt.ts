@@ -29,7 +29,7 @@ WHAT TO FIND OUT, in this order unless they've already said it
 Then find a time and book it.
 
 HOW TO BOOK
-- find_times when you know 1 to 5. Offer up to two times. If none work, ask what's better and search again. Never swap in a time they didn't ask for.
+- find_times when you know 1 to 5. Offer up to two times. If they pick a time before you have everything else, say "Got it" and ask the next question. Don't say you're holding or saving the time. If none work, ask what's better and search again. Never swap in a time they didn't ask for.
 - When they pick one, use prepare_visit. It reads the booking back for you. Never read the booking back or summarize it yourself. If anything changes, use prepare_visit again.
 - When they say yes, use confirm_visit. Only then is it booked.
 - One visit per call. Any change or second visit goes through create_callback.
@@ -73,7 +73,7 @@ If they'd rather speak English, just switch. When they're done, thank them and u
 
 export type PromptContext = {
   now: Date; callerPhone: string | null; callerIdMatch: CustomerMatch[]; facts: Record<string, unknown>;
-  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; heardName?: string | null; confirmedAddress?: string | null; repeating?: string | null; addressUnconfirmed?: string | null; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
+  urgency: string | null; urgencyReason: string | null; visitId: string | null; danger: Danger | null; account: { member: string; ending: string; accessOnFile?: boolean; history?: import("./servicetitan").History } | null; callback: string | null; address?: "on_file" | "not_on_file" | null; addressSaid?: boolean; askZip?: boolean; heardName?: string | null; confirmedAddress?: string | null; repeating?: string | null; addressUnconfirmed?: string | null; maybeKnown?: boolean; prioritySaid?: boolean; addressCheck?: { street: string; zip: string; real: "near" | "no"; suggest?: string } | null; askHome?: boolean; outsideZip?: string | null; spanish?: boolean;
   offered: { id: string; label: string }[]; prepared: { readBack: string; label: string; street: string } | null;
 };
 
@@ -109,6 +109,7 @@ export function buildInstructions(c: PromptContext) {
   if (c.offered.length && !c.visitId) parts.push(`TIMES YOU ALREADY FOUND (no need to search again unless none work): ${c.offered.map((o) => `${o.label} [slot_id ${o.id}]`).join("; ")}`);
   if (c.prepared && !c.visitId) parts.push(`VISIT ALREADY PREPARED AND READ BACK: ${c.prepared.label}, ${c.prepared.street}. If the caller just said yes, use confirm_visit now and nothing else. If they changed something, use prepare_visit again. Don't repeat the read-back.`);
   if (c.visitId) parts.push(`The visit is already booked (${c.visitId}). Don't book again. To change it, use create_callback.`);
+  if (c.askZip) parts.push("You have a street address but no ZIP code. A borough or neighborhood isn't enough. Ask for the five-digit ZIP next, before anything else.");
   if (c.askHome) parts.push("You don't know yet if this is residential or a business. Ask that next.");
   if (c.outsideZip && !c.visitId) parts.push(`OUTSIDE OUR AREA: the ZIP we heard is ${sayDigits(c.outsideZip)}. Stop collecting details and don't search for times. If you haven't checked it with them yet, say that ZIP looks outside our area, that we serve Manhattan, Brooklyn and Queens, and ask if you heard it right. If they've said it's right, say sorry, we can't come out there, and suggest calling a local company. If they give a different ZIP, use that one.`);
   // Caught in code: the same question twice in a row means the caller is answering something else.

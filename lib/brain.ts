@@ -197,6 +197,7 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
     account: call.state.lookup?.customerId && call.state.lookup.phone ? { member: call.state.lookup.member, ending: sayDigits(call.state.lookup.phone.slice(-4)), accessOnFile: !!call.state.lookup.access, history: call.state.lookup.history } : null,
     offered: call.state.offered ?? [],
     callback: call.state.callback ?? null, outsideZip, spanish, address: call.state.address ? (call.state.address.onFile ? "on_file" : call.state.address.real === "yes" ? "not_on_file" : null) : null,
+    askZip: !spanish && !!call.facts.street && !zip && !call.state.prepared,
     maybeKnown: !!call.state.maybe?.known, prioritySaid: messages.some((m) => m.role === "assistant" && /\bpriority\b/i.test(m.content)),
     heardName: turn === 1 && !call.facts.name ? firstNameHeard(said) : null,
     confirmedAddress: call.state.address?.verified && call.facts.street && fsm.streetKey(call.state.address.verified) !== fsm.streetKey(String(call.facts.street)) ? call.state.address.verified : null,
@@ -359,12 +360,16 @@ async function acceptSpelledAddress(call: store.CallRow, messages: Msg[], log: (
   if (!a || a.onFile || (a.real !== "near" && a.real !== "no")) return;
   const at = messages.findIndex((m) => m.role === "assistant" && ASKED_TO_SPELL.test(m.content));
   if (at < 0) return;
-  const letters = messages.slice(at + 1).filter((m) => m.role === "user" && !isQuietNote(m.content)).map((m) => spelledOut(m.content)).find(Boolean);
-  if (!letters) return;
-  let real: string | null = a.suggest && spellsStreet(letters, a.suggest) ? a.suggest : null;
-  if (!real) {
-    const tried = respell(a.street, letters), found = await checkAddress(tried, a.key.split("|")[2] ?? "");
-    real = found?.found === "yes" ? tried : found?.found === "near" && spellsStreet(letters, found.suggest) ? found.suggest : null;
+  // A spelled last name can arrive too, so try each thing they spelled until one is a real street.
+  const spelled = messages.slice(at + 1).filter((m) => m.role === "user" && !isQuietNote(m.content)).map((m) => spelledOut(m.content)).filter((x): x is string => !!x).slice(-3);
+  let real: string | null = null;
+  for (const letters of spelled) {
+    real = a.suggest && spellsStreet(letters, a.suggest) ? a.suggest : null;
+    if (!real) {
+      const tried = respell(a.street, letters), found = await checkAddress(tried, a.key.split("|")[2] ?? "");
+      real = found?.found === "yes" ? tried : found?.found === "near" && spellsStreet(letters, found.suggest) ? found.suggest : null;
+    }
+    if (real) break;
   }
   if (!real) return;
   call.state.address = { ...a, street: real, real: "yes", verified: real };
@@ -386,6 +391,13 @@ function pendingAddressCheck(a: store.CallState["address"], messages: Msg[], zip
   if (!a || a.onFile || (a.real !== "near" && a.real !== "no")) return null;
   if (askedAboutAddress(a, messages.filter((m) => m.role === "assistant").map((m) => m.content).join("\n"))) return null;
   return { street: a.street, zip, real: a.real, suggest: a.suggest };
+}
+
+/** Did the caller actually say this ZIP at some point? */
+function zipWasSaid(zip: string, messages: Msg[], noted: unknown) {
+  const z = String(zip ?? "").replace(/\D/g, "");
+  if (z.length !== 5) return true; // a malformed ZIP gets its own, clearer error
+  return String(noted ?? "").replace(/\D/g, "") === z || messages.some((m) => m.role === "user" && unsayDigits(m.content).replace(/(\d)[\s,-]+(?=\d)/g, "$1").includes(z));
 }
 
 type Account = fsm.CustomerMatch;
@@ -541,6 +553,8 @@ export function makeTools(c: {
         if (a.property_type === "not_asked") return { error: "First ask whether it's a residential address or a business." };
         if (seasonMismatch(a.issue_type, now) && !a.season_checked) return { error: "That doesn't fit the season. First ask whether it's the heat or the AC that's out." };
         if ((a.issue_type === "no_heat" || a.issue_type === "no_ac") && a.someone_at_risk === null) return { error: "First ask if anyone there is elderly, very young, or has a medical condition." };
+        // The ZIP has to be one the caller said. The AI once made one up when they only said "Brooklyn".
+        if (!zipWasSaid(a.zip, input.messages, call.facts.zip)) return { error: "The caller hasn't given that ZIP. Don't guess one from the neighborhood. Ask for their five-digit ZIP code." };
         const area = serviceArea(a.zip);
         if (area.status === "bad_zip") return { error: "That isn't a five-digit ZIP. Ask again." };
         if (area.status === "out") { await store.standDown(input.callId, "out_of_area", `ZIP ${a.zip} is outside the service area`); return { in_area: false, note: "Outside Summit Air's area. Apologize, don't book. If it's urgent, suggest calling another local company now." }; }
@@ -611,6 +625,7 @@ export function makeTools(c: {
         if (a.issue_type !== "maintenance" && (!a.started.trim() || /not asked/i.test(a.started))) missing.push("when the problem started");
         if (a.name.trim().length < 2) missing.push("their name");
         if (!a.system_type.trim()) missing.push("the type of system"); if (!a.access_notes.trim()) missing.push("how to get in");
+        if (!zipWasSaid(a.zip, input.messages, call.facts.zip)) return { error: "The caller hasn't given that ZIP. Don't guess one. Ask for their five-digit ZIP code." };
         const area = serviceArea(a.zip); if (area.status !== "in") return { error: "That ZIP isn't confirmed in our area. Check it with find_times." };
         if (missing.length) return { ready: false, still_need: [...new Set(missing)], note: "Ask for the first one now. Don't make up an answer." };
         const slot = state.offered?.find((s) => s.id === a.slot_id);

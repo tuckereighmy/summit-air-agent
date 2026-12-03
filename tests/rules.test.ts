@@ -203,3 +203,5 @@ test("prompt asks residential or business", () => assert.match(buildInstructions
 import { sameAddressRoughly } from "../lib/address";
 for (const [a, want] of [["Berry Street", true], ["55 Barry Street", true], ["55 Bery", true], ["Barry", true], ["99 Fake Street", false], ["1503 Creek Road", false]] as const)
   test(`same address as 55 Berry Street: ${a}`, () => assert.equal(sameAddressRoughly(a, "55 Berry Street"), want));
+
+test("no ZIP yet: ask for it", () => assert.match(buildInstructions({ ...ctx, askZip: true }), /Ask for the five-digit ZIP next/));
