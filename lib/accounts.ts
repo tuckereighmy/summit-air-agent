@@ -44,7 +44,7 @@ export async function getAccounts(): Promise<Account[]> {
         ? { name: "On-call phone", level: alertsOn() ? "good" : "warn", value: alertsOn() ? "On" : "Off", detail: alertsOn() ? "Emergencies ring the on-call person." : "Emergencies are recorded, but nobody's phone rings." }
         : { name: "On-call phone", level: "none", value: "Not set up", detail: "No agent here calls the on-call person." },
       { name: "Errors this week", level: bad ? "warn" : n ? "good" : "none", value: bad ? `${bad} ${bad === 1 ? "call" : "calls"}` : n ? "None" : "No calls yet", detail: "Real calls where one of our steps failed." },
-      { name: "Reply speed", level: !sp?.mid ? "none" : sp.mid > SLOW_MS ? "warn" : "good", value: sp?.mid ? `${(sp.mid / 1000).toFixed(2)}s` : "No data", detail: sp?.mid ? `Middle of ${sp.n} replies, our code only. Over ${SLOW_MS / 1000}s is a warning.` : "Measured once real calls come in." },
+      { name: "Reply speed", level: !sp?.mid ? "none" : sp.mid > SLOW_MS ? "warn" : "good", value: sp?.mid ? `${(sp.mid / 1000).toFixed(2)}s` : "No data", detail: sp?.mid ? `Typical of ${sp.n} replies, our code only. Over ${SLOW_MS / 1000}s is a warning.` : "Measured once real calls come in." },
     ];
     if (mine.some((g) => g.id === TESTED_AGENT)) {
       const r = saved.results as { pass: boolean }[], pass = r.filter((x) => x.pass).length;

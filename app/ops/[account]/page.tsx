@@ -15,7 +15,7 @@ export default async function Overview({ params }: { params: Promise<{ account: 
   if (!a) notFound();
   const alerts = await sql`select l.*, c.id as call from dashboard.alerts l join dashboard.calls c on c.id = l.call_id join dashboard.agents g on g.id = c.agent_id
     where g.account_id = ${a.id} and c.source <> 'test' and l.status not in ('accepted','cancelled') order by l.created_at desc limit 10`;
-  const figures: [string, string][] = [["Real calls", String(a.calls)], ["Booked", String(a.booked)], ["Middle reply", a.mid ? `${(a.mid / 1000).toFixed(2)}s` : "None"], ["Last call", a.lastCall ? when(a.lastCall).split(",")[0] : "None"]];
+  const figures: [string, string][] = [["Real calls", String(a.calls)], ["Booked", String(a.booked)], ["Typical reply", a.mid ? `${(a.mid / 1000).toFixed(2)}s` : "None"], ["Last call", a.lastCall ? when(a.lastCall).split(",")[0] : "None"]];
   return (
     <Page label={a.name} sub={a.note} title={a.headline}>
       <Refresh />

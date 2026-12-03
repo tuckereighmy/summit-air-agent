@@ -156,15 +156,20 @@ export async function runTurn(input: TurnInput, ev: TurnEvents) {
       messages: messages.length ? messages.map((m) => (m.role === "user" && isQuietNote(m.content) ? { ...m, content: "(Silence on the line. In a few words, check they're still there. If they were answering a question, gently repeat it.)" } : m)) : [{ role: "user", content: "(The call just connected.)" }],
       stopWhen: [isStepCount(5), () => finished || escalated], abortSignal: signal,
     });
+    // If the model stalls, fill the silence instead of leaving the caller wondering.
+    const slow = setTimeout(() => { if (!full.trim() && !quiet && said) { say("Just a second. "); log("slow", { note: "The model was slow, so code said 'Just a second.'" }); } }, 1900);
+    input.pending ??= [];
+    const clearSlow = () => clearTimeout(slow);
     let pendingEnd = null as { name: string; args: unknown } | null;
     for await (const part of result.stream) {
-      if (part.type === "text-delta") say(part.text);
+      if (part.type === "text-delta") { clearSlow(); say(part.text); }
       // Never leave the caller in silence while a tool runs.
       else if (part.type === "tool-input-start" && !full.trim() && FILLER[part.toolName]) { say(`${pick(FILLER[part.toolName], turn)} `); }
       else if (part.type === "finish-step") say(" ");
       else if (part.type === "tool-call" && input.passThrough.some((p) => p.name === part.toolName)) pendingEnd = { name: part.toolName, args: part.input };
       else if (part.type === "error") throw part.error;
     }
+    clearSlow();
     if (!escalated) out.flush();
     // What the AI says has to be true. If it claims a booking that isn't saved, code corrects it before anything else happens.
     const st = call.state;
