@@ -133,14 +133,21 @@ const background = (input: TurnInput, p: Promise<unknown>) => void (input.pendin
 async function markDanger(callId: string, danger: Danger, said: string, input: TurnInput) {
   const { urgency, reason } = rateUrgency({ danger, now: new Date() });
   await Promise.all([store.patchState(callId, { danger }), store.raiseUrgency(callId, urgency, `${reason}: "${said.slice(0, 160)}"`), store.setOutcome(callId, "safety")]);
-  const id = await store.openAlert(callId, "danger", `${danger.replace("_", " ")} reported. Caller was told to leave and call 911.`);
-  if (id) background(input, fireAlert(id, input.source));
+  const from = phoneDigits(input.callerId);
+  const alert = await store.openAlert(callId, "danger", `${danger === "gas" ? "Gas smell" : danger === "fire" ? "Smoke or fire" : "Carbon monoxide"} reported. The caller was told to leave and call 911.${from ? ` Their number is ${from.split("").join(" ")}.` : ""}`);
+  // Danger rings right away. Nothing else is worth waiting for.
+  if (alert.isNew) background(input, fireAlert(alert.id, input.source));
 }
 
-async function markPriority(callId: string, reason: string, summary: string, input: TurnInput, log: (k: string, d: unknown) => void) {
+/**
+ * Flags the call on the dashboard at once. The phone rings when there's an
+ * address to act on, or when the call ends without one (see alerts.ts).
+ */
+async function markPriority(callId: string, reason: string, summary: string, opts: { hasAddress: boolean; better: boolean }, input: TurnInput, log: (k: string, d: unknown) => void) {
   if (await store.raiseUrgency(callId, "priority", reason)) log("rule", { rule: "Priority", because: reason });
-  const id = await store.openAlert(callId, "priority", summary);
-  if (id) { log("alert", { id, summary }); background(input, fireAlert(id, input.source)); }
+  const alert = await store.openAlert(callId, "priority", summary, opts.better);
+  if (alert.isNew) log("alert", { id: alert.id, summary });
+  if (alert.waiting && opts.hasAddress) background(input, fireAlert(alert.id, input.source));
 }
 
 async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, now: Date, log: (k: string, d: unknown, ms?: number) => void) {
@@ -158,7 +165,11 @@ async function takeNotes(input: TurnInput, call: store.CallRow, turn: number, no
   const { urgency, reason } = rateUrgency({ issue: output.issue_type, vulnerable: output.someone_at_risk, now });
   if (urgency === "priority") {
     const who = output.who_is_at_risk ? ` (${output.who_is_at_risk})` : "";
-    await markPriority(input.callId, reason + who, `${reason}${who}. ${output.street ?? "Address not given yet"}${output.zip ? `, ${output.zip}` : ""}.`, input, log);
+    const where = output.street ? `${output.street}${output.unit ? `, unit ${output.unit}` : ""}${output.zip ? `, ZIP ${output.zip.split("").join(" ")}` : ""}` : "Address not given yet";
+    await markPriority(input.callId, reason + who, `${reason}${who}. ${where}.${output.name ? ` Caller is ${output.name}.` : ""}`, { hasAddress: !!output.street, better: true }, input, log);
+    // The reason can get more serious after the first flag, so keep it current.
+    const { sql: q } = await import("./db");
+    await q`update dashboard.calls set urgency_reason = ${reason + who} where id = ${input.callId} and urgency = 'priority'`;
   } else await store.raiseUrgency(input.callId, urgency, reason);
 }
 
@@ -220,7 +231,7 @@ function makeTools(c: {
         if (area.status === "out") return { in_area: false, note: "Outside Summit Air's area. Apologize, don't book. If it's urgent, suggest calling another local company now." };
         if (area.status === "check") return { in_area: "unsure", note: "This ZIP is on a county line. Don't book. Use create_callback with reason 'check_area' and say the office will confirm quickly." };
         const { urgency, reason } = rateUrgency({ issue: a.issue_type, vulnerable: a.someone_at_risk, now });
-        if (urgency === "priority") await markPriority(input.callId, reason, `${reason}. ZIP ${a.zip}.`, input, log);
+        if (urgency === "priority") await markPriority(input.callId, reason, `${reason}. ZIP ${a.zip}.`, { hasAddress: false, better: false }, input, log);
         else await store.raiseUrgency(input.callId, urgency, reason);
         const after = a.not_before ? new Date(`${a.not_before}T05:00:00Z`) : undefined;
         const slots = await fsm.openSlots({ borough: area.borough!, priority: urgency === "priority", after });

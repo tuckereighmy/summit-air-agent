@@ -37,9 +37,10 @@ export const step = (callId: string, turn: number, kind: string, data: unknown, 
   sql`insert into dashboard.call_steps (call_id, turn, kind, data, ms) values (${callId}, ${turn}, ${kind}, ${JSON.stringify(data)}::jsonb, ${ms ?? null})`
     .catch((e) => { console.error("step log failed", kind, e?.message); return []; });
 
-/** One alert per emergency, however many times it's noticed. Returns the id only the first time. */
-export async function openAlert(callId: string, kind: "danger" | "priority", summary: string): Promise<string | null> {
+/** One alert per emergency, however many times it's noticed. Details fill in as the caller gives them. */
+export async function openAlert(callId: string, kind: "danger" | "priority", summary: string, better = false): Promise<{ id: string; isNew: boolean; waiting: boolean }> {
   const rows = await sql`insert into dashboard.alerts (id, call_id, kind, summary) values (${`AL-${randomBytes(3).toString("hex").toUpperCase()}`}, ${callId}, ${kind}, ${summary})
-    on conflict (call_id, kind) do nothing returning id`;
-  return rows[0]?.id ?? null;
+    on conflict (call_id, kind) do update set summary = case when ${better} then excluded.summary else alerts.summary end
+    returning id, status, (xmax = 0) as is_new`;
+  return { id: rows[0].id, isNew: rows[0].is_new, waiting: rows[0].status === "new" };
 }

@@ -4,7 +4,7 @@ import { Card, Empty, Outcome, phone, Pill, Shell, Urgency, when } from "@/compo
 import { sql } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
-const ALERT: Record<string, [string, string]> = { new: ["New", "red"], off: ["Alert calls are off", "gray"], calling: ["Calling on-call", "amber"], accepted: ["Accepted", "green"], no_answer: ["No answer", "red"], failed: ["Call failed", "red"] };
+const ALERT: Record<string, [string, string]> = { new: ["Flagged, waiting for address", "red"], off: ["Alert calls are off", "gray"], calling: ["Calling on-call", "amber"], accepted: ["Accepted", "green"], no_answer: ["No answer", "red"], failed: ["Call failed", "red"] };
 
 export default async function Account({ searchParams }: { searchParams: Promise<{ source?: string }> }) {
   const source = (await searchParams).source === "test" ? "test" : "phone";

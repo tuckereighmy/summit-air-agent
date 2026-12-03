@@ -38,6 +38,12 @@ export async function fireAlert(alertId: string, source: string) {
 
 export const acceptAlert = (id: string) => sql`update dashboard.alerts set status = 'accepted', accepted_at = now() where id = ${id} and status <> 'accepted' returning id`;
 
+/** The call ended before we got an address. Ring anyway, with what we have. */
+export async function callerHungUp(callId: string) {
+  const rows = await sql`select l.id, c.source from dashboard.alerts l join dashboard.calls c on c.id = l.call_id where l.call_id = ${callId} and l.status = 'new'`;
+  for (const r of rows) await fireAlert(r.id, r.source);
+}
+
 /** Answered isn't accepted. If nobody said "accept", try once more. */
 export async function alertCallEnded(cartesiaCallId: string) {
   const [a] = await sql`update dashboard.alerts set status = 'no_answer' where cartesia_call_id = ${cartesiaCallId} and status = 'calling' returning id, attempts`;
